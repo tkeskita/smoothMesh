@@ -2182,10 +2182,11 @@ int main(int argc, char *argv[])
             }
 
             point dummyPoint;
-            label dummy, dummy2;
-            label pointStringI = UNDEF_LABEL;
-            findClosestEdgeInfo(mesh.points()[pointI], targetEdges, -1, targetEdgeStrings, distanceTolerance, dummyPoint, dummy, pointStringI, dummy2);
+            label dummy, pointStringI, closestEdgeI, closestNeighborEdgeI;
+            findClosestEdgeInfo(mesh.points()[pointI], targetEdges, labelList(), -1, targetEdgeStrings, distanceTolerance, dummyPoint, closestEdgeI, pointStringI, dummy, closestNeighborEdgeI);
             pointStrings[pointI] = pointStringI;
+            closestEdgeIs[pointI] = closestEdgeI;
+            closestNeighborEdgeIs[pointI] = closestNeighborEdgeI;
         }
     }
 
@@ -2271,6 +2272,8 @@ int main(int argc, char *argv[])
                 pointStrings,
                 isSharpEdgePoint,
                 distanceTolerance,
+                closestEdgeIs,
+                closestNeighborEdgeIs,
                 isFrozenPoint
             );
 
