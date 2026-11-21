@@ -754,37 +754,32 @@ int constrainMaxStepLength
 }
 
 
-/////////////////////////////////////////////////////
-// Help functions for restrictMinEdgeAngleDecrease //
-/////////////////////////////////////////////////////
+///////////////////////////////////////////////////////
+// Help functions for restrictEdgeAngleDeterioration //
+///////////////////////////////////////////////////////
 
-// Calculate and return the edge-edge angle (in radians,
-// 0 < angle < pi) of two edges which share a common point
-// at coordinate cCoords. The two edge end point coordinates are
-// p1Coords and p2Coords.
+// Calculate sum of angles (in radians) between two edge unit vectors
+// and a center unit vector. Assumes unit length for all vectors.
 
-double edgeEdgeAngle
+double calcEdgeCenterEdgeAngle
 (
-    const vector cCoords,
-    const vector p1Coords,
-    const vector p2Coords
+    const vector p0,
+    const vector cC,
+    const vector p1
 )
 {
-    vector vec1 = (p1Coords - cCoords);
-    vector vec2 = (p2Coords - cCoords);
-    vec1 /= mag(vec1);
-    vec2 /= mag(vec2);
-
-    const double cosA = vec1 & vec2;
+    const double cosA0 = p0 & cC;
+    const double cosA1 = cC & p1;
 
     // Ensure cos angle is in sane range before calling arc cos
-    const double MAX = 0.99999;
-    const double cosAlpha = std::max(-MAX, std::min(MAX, cosA));
-    const double angle = std::acos(cosAlpha);
+    static const double MAX = 0.99999;
+    const double cosAlpha0 = std::max(-MAX, std::min(MAX, cosA0));
+    const double angle0 = std::acos(cosAlpha0);
+    const double cosAlpha1 = std::max(-MAX, std::min(MAX, cosA1));
+    const double angle1 = std::acos(cosAlpha1);
 
-    return angle;
+    return angle0 + angle1;
 }
-
 
 // Find the neighbour mesh point indices neighPI1 and neighPI2 for the
 // point with index pointI, where all points are part of face index
@@ -830,97 +825,96 @@ int getNeighbourPoints
     return 0;
 }
 
-// Calculate and store the minimum edge angles of point with index
-// pointI for current mesh (minCAngleStorage) and a minimum for new
-// mesh points (minNAngleStorage).
 
-int calc_min_edge_angles
+// Restrict decrease of smallest edge-edge angles and increase of
+// largest edge-edge angles for edges from given point to neighbor
+// points
+
+int restrictEdgeAngle
 (
     const fvMesh& mesh,
     const pointField& newPoints,
+    boolList& isFrozenPoint,
+    const point faceCenter,
     const label pointI,
-    double *minCAngleStorage,
-    double *minNAngleStorage
+    const label neighPI1,
+    const label neighPI2,
+    const double minEdgeAngleInDegrees,
+    const double maxEdgeAngleInDegrees
 )
 {
-    // Current and new minimum angles
-    double minCAngle = DBL_MAX;
-    double minNAngle = DBL_MAX;
+    const point p0 = newPoints[pointI];
+    const vector v1t = newPoints[neighPI1] - p0;
+    const vector v1 = v1t / mag(v1t);
+    const vector v2t = newPoints[neighPI2] - p0;
+    const vector v2 = v2t / mag(v2t);
+    const vector vCt = faceCenter - p0;
+    const vector vC = vCt / mag(vCt);
 
-    forAll(mesh.pointFaces()[pointI], pointFI)
+    const double angleRad = calcEdgeCenterEdgeAngle(v1, vC, v2);
+    const double angleDeg = 180.0 * angleRad / M_PI;
+
+    // Freeze points if angle is not between allowed range
+    if ((angleDeg < minEdgeAngleInDegrees) or (angleDeg > maxEdgeAngleInDegrees))
     {
-        // For both edges connected at this point, find the other point index
-        label neighPI1 = 0;
-        label neighPI2 = 0;
-        const label faceI = mesh.pointFaces()[pointI][pointFI];
-        getNeighbourPoints(mesh, pointI, faceI, &neighPI1, &neighPI2);
-
-        // Current angle from current mesh
-        const vector cp0 = mesh.points()[pointI];
-        const vector cp1 = mesh.points()[neighPI1];
-        const vector cp2 = mesh.points()[neighPI2];
-        const double cAngle = edgeEdgeAngle(cp0, cp1, cp2);
-
-        // New angle from current mesh
-        const vector np0 = newPoints[pointI];
-        const double nAngle0 = edgeEdgeAngle(np0, cp1, cp2);
-
-        // New angle from new mesh points
-        const vector np1 = newPoints[neighPI1];
-        const vector np2 = newPoints[neighPI2];
-        const double nAngle1 = edgeEdgeAngle(np0, np1, np2);
-
-        // New angle from combination of current and new mesh points
-        // Note: These might not be really necessary, but do it for now
-        // for completeness sake.
-        const double nAngle2 = edgeEdgeAngle(np0, cp1, np2);
-        const double nAngle3 = edgeEdgeAngle(np0, np1, cp2);
-
-        // Use smallest of new angles.
-        const double nAngle = min(min(min(nAngle0, nAngle1), nAngle2), nAngle3);
-
-        // Update minimum values
-        if (cAngle < minCAngle)
-            minCAngle = cAngle;
-        if (nAngle < minNAngle)
-            minNAngle = nAngle;
+        isFrozenPoint[pointI] = true;
+        isFrozenPoint[neighPI1] = true;
+        isFrozenPoint[neighPI2] = true;
     }
-
-    // Save minimum angles to storage
-    *minCAngleStorage = minCAngle;
-    *minNAngleStorage = minNAngle;
 
     return 0;
 }
 
-// Restrict decrease of smallest edge-edge angles when angle is below
-// minAngle (in degrees). This is meant to avoid creation of
-// self-intersections for concave features.
 
-int restrictMinEdgeAngleDecrease
+// Restrict decrease of smallest edge-edge angles and increase of
+// largest edge-edge angles when angle is below minAngle (in
+// degrees). This is meant to avoid creation of self-intersections and
+// concave faces.
+
+int restrictEdgeAngleDeterioration
 (
     const fvMesh& mesh,
-    pointField& origPoints,
+    pointField& newPoints,
     const double minEdgeAngleInDegrees,
+    const double maxEdgeAngleInDegrees,
+    const boolList& isInternalPoint,
     boolList& isFrozenPoint
 )
 {
-    forAll(origPoints, pointI)
+    // New frozen point storage
+    boolList newFrozenPoint = boolList(isFrozenPoint.size(), false);
+
+    forAll(mesh.points(), pointI)
     {
-        if (isFrozenPoint[pointI])
+        // Skip boundary points
+        if (! isInternalPoint[pointI])
             continue;
 
-        // Calculate current minimum angle and new minimum angle
-        double minCAngle;
-        double minNAngle;
-        calc_min_edge_angles(mesh, origPoints, pointI, &minCAngle, &minNAngle);
+        // Loop through all faces at this point
+        forAll(mesh.pointFaces()[pointI], pointFI)
+        {
+            // For both face edges connected at this point, find the
+            // other end point indices
+            label neighPI1 = UNDEF_LABEL;
+            label neighPI2 = UNDEF_LABEL;
+            const label faceI = mesh.pointFaces()[pointI][pointFI];
+            getNeighbourPoints(mesh, pointI, faceI, &neighPI1, &neighPI2);
 
-        // If minimum angle is below threshold and would decrease,
-        // then freeze the point. Note: This allows angle to
-        // increase, so points are not frozen permanently.
-        const double smallAngle = M_PI * minEdgeAngleInDegrees / 180.0;
+            // Use current mesh face center. Note: Would be more
+            // accurate to calculate new face center from newPoints,
+            // but that would require extra computations. Let's see if
+            // this is accurate enough.
+            const point faceCenter = mesh.Cf()[faceI];
 
-        if ((minNAngle < smallAngle) and (minNAngle < minCAngle))
+            // Calculate angles and freeze points if needed
+            restrictEdgeAngle(mesh, newPoints, newFrozenPoint, faceCenter, pointI, neighPI1, neighPI2, minEdgeAngleInDegrees, maxEdgeAngleInDegrees);
+        }
+    }
+
+    // Add new frozen points
+    forAll(isFrozenPoint, pointI)
+    {
+        if (newFrozenPoint[pointI])
         {
             isFrozenPoint[pointI] = true;
         }
@@ -972,29 +966,6 @@ int mapCurrentMinMaxFaceAnglesToPoints
     }
 
     return 0;
-}
-
-// Calculate sum of angles between two edge unit vectors and a center
-// unit vector. Assumes unit length for all vectors.
-
-double calcEdgeCenterEdgeAngle
-(
-    const vector p0,
-    const vector cC,
-    const vector p1
-)
-{
-    const double cosA0 = p0 & cC;
-    const double cosA1 = cC & p1;
-
-    // Ensure cos angle is in sane range before calling arc cos
-    static const double MAX = 0.99999;
-    const double cosAlpha0 = std::max(-MAX, std::min(MAX, cosA0));
-    const double angle0 = std::acos(cosAlpha0);
-    const double cosAlpha1 = std::max(-MAX, std::min(MAX, cosA1));
-    const double angle1 = std::acos(cosAlpha1);
-
-    return angle0 + angle1;
 }
 
 // Calculate minimum and maximum face angles from the collection of
@@ -1859,7 +1830,7 @@ int main(int argc, char *argv[])
     // Default minimum edge length is smaller than the minimum edge
     // length from initial mesh to allow good boundary smoothing
     double minEdgeLength =
-        args.optionLookupOrDefault("minEdgeLength", 0.1 * meshMinEdgeLength);
+        args.optionLookupOrDefault("minEdgeLength", 0.2 * meshMinEdgeLength);
 
     double maxStepLength =
         args.optionLookupOrDefault("maxStepLength", 0.3 * minEdgeLength);
@@ -2360,8 +2331,8 @@ int main(int argc, char *argv[])
 
         if (edgeAngleConstraint)
         {
-            // Restrict decrease of smallest edge-edge angle
-            restrictMinEdgeAngleDecrease(mesh, newPoints, minAngle, isFrozenPoint);
+            // Restrict deterioration of edge-edge angles
+            restrictEdgeAngleDeterioration(mesh, newPoints, minAngle, maxAngle, isInternalPoint, isFrozenPoint);
         }
 
         if (faceAngleConstraint)
