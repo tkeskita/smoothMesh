@@ -26,14 +26,14 @@ function do_test() {
   folder=`pwd`
 
   echo "Running run_parallel at $folder"
-  ./run_parallel
+  ./run_parallel | tee log.run_parallel
   echo "grepped checkMesh errors (if any):"
-  mpirun -np 3 checkMesh -parallel -latestTime
+  mpirun -np 3 checkMesh -parallel -allGeometry -allTopology | tee log.checkMesh_parallel
 
   echo "Running run_serial at $folder"
-  ./run_serial
+  ./run_serial | tee log.run_serial
   echo "grepped checkMesh errors (if any):"
-  checkMesh -latestTime
+  checkMesh -allGeometry -allTopology | tee log.checkMesh_serial
 
   cd ..
 }

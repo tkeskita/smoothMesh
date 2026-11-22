@@ -686,54 +686,28 @@ int constrainMaxStepLength
     const fvMesh& mesh,
     pointField& origPoints,
     const double maxStepLength,
-    const double relStepFrac
+    const double relStepFrac,
+    const scalarList& minEdgeLengths
 )
 {
-    // Copy original points for temporary working point field
-    tmp<pointField> tNewPoints(new pointField(mesh.nPoints(), Zero));
-    auto& newPoints = tNewPoints.ref();
+    // Copy original point locations for work area
+    vectorList newPoints(mesh.nPoints(), UNDEF_VECTOR);
 
     forAll(newPoints, pointI)
         newPoints[pointI] = origPoints[pointI];
 
-    // Global scaling factor is a means to scale down all point
-    // movements with a common factor. It is meant to allow centroidal
-    // smoothing to accelerate movement of points which need larger
-    // step sizes than surrounding points for stable smoothing. If
-    // global scaling factor is 1.0, then movement is scaled down by
-    // the relative step fraction only.
-
-    // Calculate global scaling factor from maximum proposed step size
-    // and maximum allowed step size.
-    const double proposedMaxLength = getProposedMaxStepLength(mesh, origPoints);
-
-    double globalScale = 1.0;
-
-    // Info << "Proposed maximum step length = " << proposedMaxLength << endl
-    //      << "Maximum allowed step length = " << maxStepLength << endl
-    //      << "Global scaling factor = " << globalScale << endl
-    //      << endl << endl;
-
     forAll(origPoints, pointI)
     {
-        // Scale down the length of the jump from current coordinates
-        // towards new coordinates if jump would be too long
         const vector cCoords = mesh.points()[pointI];
         const vector stepDir = origPoints[pointI] - cCoords;
+        const double stepLen = mag(stepDir);
+        const double maxStepLen = relStepFrac * min(maxStepLength, minEdgeLengths[pointI]);
 
-        // Max step length constraining if global scaling is disabled
-        if (mag(stepDir) > maxStepLength)
+        if (stepLen > maxStepLen)
         {
-            globalScale = maxStepLength / (mag(stepDir) * relStepFrac);
+            const vector normStep = stepDir / stepLen;
+            newPoints[pointI] = cCoords + maxStepLen * normStep;
         }
-        else
-        {
-            globalScale = 1.0;
-        }
-
-        // Save the constrained point
-        const vector nCoords = cCoords + relStepFrac * globalScale * stepDir;
-        newPoints[pointI] = nCoords;
     }
 
     // Save new point coordinates to original point field
@@ -878,10 +852,6 @@ int restrictEdgeAngleDeterioration
 
     forAll(mesh.points(), pointI)
     {
-        // Skip boundary points
-        if (! isInternalPoint[pointI])
-            continue;
-
         // Loop through all faces at this point
         forAll(mesh.pointFaces()[pointI], pointFI)
         {
@@ -1885,7 +1855,7 @@ int main(int argc, char *argv[])
         args.optionLookupOrDefault("internalSmoothingBlendingFraction", 0.0);
 
     double relTol =
-        args.optionLookupOrDefault("relTol", 0.02);
+        args.optionLookupOrDefault("relTol", 0.01);
 
     label centroidalIters =
         args.optionLookupOrDefault("centroidalIters", 1000);
@@ -2250,14 +2220,14 @@ int main(int argc, char *argv[])
         pointField& centroidalPoints = tCentroidalPoints.ref();
 
         // Constrain absolute length of jump to new coordinates, to stabilize smoothing
-        // constrainMaxStepLength(mesh, centroidalPoints, maxStepLength, relStepFrac);
+        // constrainMaxStepLength(mesh, centroidalPoints, maxStepLength, relStepFrac, minEdgeLengths);
 
         // Blend centroidal points with points from aspect ratio smoothing
         tmp<pointField> tNewPoints = aspectRatioSmoothing(mesh, isInternalPoint, centroidalPoints, pointNeighPoints);
         pointField& newPoints = tNewPoints.ref();
 
         // Constrain absolute length of jump to new coordinates, to stabilize smoothing
-        constrainMaxStepLength(mesh, newPoints, maxStepLength, relStepFrac);
+        constrainMaxStepLength(mesh, newPoints, maxStepLength, relStepFrac, minEdgeLengths);
 
         // Optional boundary layer treatment
         if (doLayerTreatment)
@@ -2281,7 +2251,7 @@ int main(int argc, char *argv[])
             );
 
             // Constrain absolute length of jump to new coordinates, to stabilize smoothing
-            constrainMaxStepLength(mesh, newPoints, maxStepLength, relStepFrac);
+            constrainMaxStepLength(mesh, newPoints, maxStepLength, relStepFrac, minEdgeLengths);
         }
 
         if (doBoundarySmoothing)
@@ -2311,7 +2281,7 @@ int main(int argc, char *argv[])
             );
 
             // Constrain absolute length of jump to new coordinates, to stabilize smoothing
-            // constrainMaxStepLength(mesh, newPoints, maxStepLength, relStepFrac);
+            // constrainMaxStepLength(mesh, newPoints, maxStepLength, relStepFrac, minEdgeLengths);
 
             // Use the locations of first cell layer points for
             // projecting points to boundary surfaces
@@ -2332,7 +2302,7 @@ int main(int argc, char *argv[])
             );
 
             // Constrain absolute length of jump to new coordinates, to stabilize smoothing
-            constrainMaxStepLength(mesh, newPoints, maxStepLength, relStepFrac);
+            constrainMaxStepLength(mesh, newPoints, maxStepLength, relStepFrac, minEdgeLengths);
         }
 
         // Avoid shortening of short edge length
@@ -2372,7 +2342,7 @@ int main(int argc, char *argv[])
         }
 
         // Calculate and print residual
-        const double res = calculateResidual(mesh, newPoints, isInternalPoint, maxStepLength);
+        const double res = calculateResidual(mesh, newPoints, isInternalPoint, maxStepLength * relStepFrac);
         Info << "Smoothing iteration=" << (i + 1) << " nFrozenPoints=" << returnReduce(nFrozenPoints, sumOp<label>()) << " residual=" << res << endl;
 
         // Push coordinates to mesh

@@ -9,14 +9,14 @@ if [ $retVal -ne 0 ]; then
 fi
 
 rm -rf ? ?? ??? constant processor*
-extrude2DMesh MeshedSurface -overwrite
+extrudeMesh
 topoSet
 createPatch -overwrite
 cp -rv constant/polyMesh 0/
 decomposePar
 
 for i in `seq 1 1`; do
-  mpirun -np 3 smoothMesh -parallel -centroidalIters 100 -minEdgeLength 0.01 -maxStepLength 0.002 -minAngle 15 -maxAngle 160 -layerPatches '("def.*")'
+  mpirun -np 3 smoothMesh -parallel -centroidalIters 100 -minEdgeLength 0.01 -minAngle 15 -layerPatches '("sides")'
 done
 
 # Test cases for illustration of wrong usage
