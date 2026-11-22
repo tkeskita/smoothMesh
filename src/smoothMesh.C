@@ -652,30 +652,6 @@ int restrictEdgeShortening
 }
 
 
-// Calculate and return the maximum step length of the proposed new points
-
-double getProposedMaxStepLength
-(
-    const fvMesh& mesh,
-    const pointField& newPoints
-)
-{
-    double maxLength = 0.0;
-
-    forAll(mesh.points(), pointI)
-    {
-        const double length = mag(vector(newPoints[pointI] - mesh.points()[pointI]));
-
-        if (length > maxLength)
-            maxLength = length;
-    }
-
-    const double proposedMaxLength = returnReduce(maxLength, maxOp<double>());
-
-    return proposedMaxLength;
-}
-
-
 // Quality control function to constrain the length of a step jump to
 // new coordinates by an absolute length value. This increases the
 // stability of the smoothing process, in case target coordinates are
