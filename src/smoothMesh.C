@@ -1444,6 +1444,16 @@ int getMeshStats
         if (endCoords[2] > bbMaxZ) { bbMaxZ = endCoords[2]; }
     }
 
+    // Synchronize and combine the list of frozen points
+    syncTools::syncPointList
+    (
+        mesh,
+        minEdgeLengths,
+        minEqOp<scalar>(),
+        VGREAT               // null value
+    );
+
+
     const double meshMinLength = returnReduce(minLength, minOp<double>());
     const double meshMaxLength = returnReduce(maxLength, maxOp<double>());
     const double meshBbMinX = returnReduce(bbMinX, minOp<double>());
@@ -1468,15 +1478,18 @@ double calculateResidual
     const fvMesh& mesh,
     const pointField& newPoints,
     const boolList& isInternalPoint,
-    const double maxStepLength
+    const double maxStepLength,
+    const double relStepFrac,
+    const scalarList& minEdgeLengths
 )
 {
     scalar maxStep = ZERO;
 
     forAll(isInternalPoint, pointI)
     {
+        const double maxStepLen = relStepFrac * min(maxStepLength, minEdgeLengths[pointI]);
         const scalar distance =
-            mag(newPoints[pointI] - mesh.points()[pointI]) / maxStepLength;
+            mag(newPoints[pointI] - mesh.points()[pointI]) / maxStepLen;
 
         if (distance > maxStep)
         {
@@ -1785,17 +1798,22 @@ int main(int argc, char *argv[])
         args.optionLookupOrDefault("minEdgeLength", 0.2 * meshMinEdgeLength);
 
     double maxStepLength =
-        args.optionLookupOrDefault("maxStepLength", 0.3 * minEdgeLength);
+        // Use the original global limit for step length
+        // args.optionLookupOrDefault("maxStepLength", 0.3 * minEdgeLength);
 
-    if (maxStepLength > 0.5 * minEdgeLength)
-    {
-        Info << "WARNING: The maximum allowed step length is more "
-             << "than half of the minimum edge length! This may "
-             << "cause unstability in smoothing." << endl << endl;
-    }
+        // Use local step length control in constrainMaxStepLength()
+        // by making maxStepLength very large (see issue #19)
+        args.optionLookupOrDefault("maxStepLength", VLARGE);
+
+    // if (maxStepLength > 0.5 * minEdgeLength)
+    // {
+    //     Info << "WARNING: The maximum allowed step length is more "
+    //          << "than half of the minimum edge length! This may "
+    //          << "cause unstability in smoothing." << endl << endl;
+    // }
 
     double relStepFrac =
-        args.optionLookupOrDefault("relStepFrac", 0.5);
+        args.optionLookupOrDefault("relStepFrac", 0.3);
 
     bool totalMinFreeze =
         args.optionLookupOrDefault("totalMinFreeze", false);
@@ -2318,7 +2336,7 @@ int main(int argc, char *argv[])
         }
 
         // Calculate and print residual
-        const double res = calculateResidual(mesh, newPoints, isInternalPoint, maxStepLength * relStepFrac);
+        const double res = calculateResidual(mesh, newPoints, isInternalPoint, maxStepLength, relStepFrac, minEdgeLengths);
         Info << "Smoothing iteration=" << (i + 1) << " nFrozenPoints=" << returnReduce(nFrozenPoints, sumOp<label>()) << " residual=" << res << endl;
 
         // Push coordinates to mesh
@@ -2354,6 +2372,45 @@ int main(int argc, char *argv[])
                  << endl << endl;
 
             mesh.write();
+
+            // Save pointFields for debugging
+            pointScalarField pointFieldIsFrozenPointIO
+                (
+                 IOobject
+                 (
+                  "pointFieldIsFrozenPoint",
+                  runTime.name(),
+                  mesh,
+                  IOobject::NO_READ,
+                  IOobject::AUTO_WRITE
+                  ),
+                 pointMesh::New(mesh),
+                 dimensionedScalar(dimless, 0)
+                 );
+            forAll (mesh.points(), pointI)
+            {
+                pointFieldIsFrozenPointIO[pointI] = isFrozenPoint[pointI];
+            }
+            pointFieldIsFrozenPointIO.write();
+
+            pointScalarField pointFieldIsFeatureEdgeIO
+                (
+                 IOobject
+                 (
+                  "pointFieldIsFeatureEdge",
+                  runTime.name(),
+                  mesh,
+                  IOobject::NO_READ,
+                  IOobject::AUTO_WRITE
+                  ),
+                 pointMesh::New(mesh),
+                 dimensionedScalar(dimless, 0)
+                 );
+            forAll (mesh.points(), pointI)
+            {
+                pointFieldIsFeatureEdgeIO[pointI] = isFeatureEdgePoint[pointI];
+            }
+            pointFieldIsFeatureEdgeIO.write();
         }
 
         if (stopIteration)
