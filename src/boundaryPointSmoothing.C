@@ -904,11 +904,12 @@ int projectBoundaryPointsToEdgesAndSurfaces
         if (isSharpEdgePoint[pointI])
         {
             isFrozenPoint[pointI] = true;
+            continue;
         }
 
         // Project to closest tri face in normal or opposite direction
         // -----------------------------------------------------------
-        else if (isSmoothingSurfacePoint[pointI])
+        if (isSmoothingSurfacePoint[pointI])
         {
             const point pointNormal = pointNormals[pointI];
             double searchDistance = distanceTolerance;

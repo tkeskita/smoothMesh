@@ -1803,7 +1803,7 @@ int main(int argc, char *argv[])
 
         // Use local step length control in constrainMaxStepLength()
         // by making maxStepLength very large (see issue #19)
-        args.optionLookupOrDefault("maxStepLength", VLARGE);
+        args.optionLookupOrDefault("maxStepLength", VGREAT);
 
     // if (maxStepLength > 0.5 * minEdgeLength)
     // {
