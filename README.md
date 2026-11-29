@@ -58,13 +58,13 @@ You can optionally run the test cases (they will be copied to folder
 
 - `-centroidalIters` specifies the maximum number of smoothing iterations (default 1000).
 
-- `-relTol` is the relative tolerance convergence criteria for stopping smoothing iterations (default 0.02). If residual (maximum length of point moved relative to `maxStepLength`) drops below this value, then smoothing is stopped.
+- `-relTol` is the relative tolerance convergence criteria for stopping smoothing iterations (default 0.01). If residual (maximum length of point moved relative to `maxStepLength`) drops below this value, then smoothing is stopped.
 
 - `-minEdgeLength` defines edge length below which edge points are fully frozen at their current location. Freezing happens only if edge length would decrease during smoothing. Edge length is allowed to increase regardless of this value. If no value is provided, a default value of 0.2 * length of the shortest edge in the initial mesh is applied.
 
-- `-maxStepLength` is the maximum allowed length (in metres) for moving a point in one iteration. Smoothing process seems to be stable when this value is in the range 10% - 50% of the minimum cell side length. If no value is specified, a default value of 0.3 times the `minEdgeLength` is applied.
+- `-maxStepLength` is the maximum allowed length (in metres) for moving a point in one iteration. If no value is specified, a very large step length (VGREAT) is set. This effectively disables absolute step length requirement, and allows local shortest edge length to limit step length. That in turn allows fast initial relaxation of mesh locally.
 
-- `-relStepFrac` is a relative step scaling factor, which scales the local step length proposed by smoothing algorithms. It is applied to increase stability of the smoothing process (default value 0.5).
+- `-relStepFrac` is a relative step scaling factor, which scales the local step length proposed by smoothing algorithms. It is applied to increase stability of the smoothing process (default value 0.3).
 
 - `-totalMinFreeze` option causes mesh points on all edges shorter than `-minEdgeLength` to freeze, even if edge length would increase in smoothing (default false). This option is useful to keep boundary layers in the mesh unmodified, and smooth the large cells only, if the special boundary layer related options below are not used.
 
