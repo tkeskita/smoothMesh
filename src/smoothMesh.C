@@ -263,7 +263,7 @@ bool isCloserPoint
 
     // point1 and point2 are at same distance, prefer the point with
     // smaller x, y, or z coordinate
-    else if ((abs(deltaDistance) < VSMALL) and (isSmallerByVectorElements(point1, point2)))
+    else if ((fabs(deltaDistance) < VSMALL) and (isSmallerByVectorElements(point1, point2)))
     {
         return true;
     }
@@ -1961,6 +1961,10 @@ int main(int argc, char *argv[])
     labelListList cellFaces(mesh.nCells());
     generateCellFaces(mesh, cellFaces);
 
+    // Target edge mesh edge indices for feature edge points
+    labelList closestEdgeIs;
+    labelList closestNeighborEdgeIs;
+
     // Check prerequisites for carrying out boundary layer treatment
     bool doLayerTreatment = false;
     if ((layerPatchIds.size() > 0) and (layerMaxBlendingFraction > SMALL))
@@ -2168,6 +2172,9 @@ int main(int argc, char *argv[])
                 Pout << "WARNING: Froze a sharp boundary edge point which is not on a feature edge: pointI " << pointI << " at " << mesh.points()[pointI] << endl;
             }
         }
+
+        closestEdgeIs.setSize(mesh.nPoints(), UNDEF_LABEL);
+        closestNeighborEdgeIs.setSize(mesh.nPoints(), UNDEF_LABEL);
     }
 
     // Find target edge string indices for points (used in feature
@@ -2377,6 +2384,7 @@ int main(int argc, char *argv[])
             mesh.write();
 
             // Save pointFields for debugging
+
             pointScalarField pointFieldIsFrozenPointIO
                 (
                  IOobject
