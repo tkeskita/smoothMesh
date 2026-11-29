@@ -2111,9 +2111,9 @@ int main(int argc, char *argv[])
         checkEdgeMeshSanity(targetEdges, meshMinEdgeLength, meshPerimeter);
 
         // Generate indices for target edge mesh edge strings
-        Info << endl << "Starting to build targetEdgeStrings" << endl;
-        const label nStrings = findEdgeMeshStrings(targetEdgeStrings, targetEdges);
-        Info << "Detected number of target edge mesh strings: " << nStrings + 1 << endl << endl;
+        Info << endl << "Starting to build targetEdgeStrings (this may take a while)" << endl;
+        findEdgeMeshStrings(targetEdgeStrings, targetEdges);
+        Info << endl;
     }
     else
     {

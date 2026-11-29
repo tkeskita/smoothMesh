@@ -560,74 +560,55 @@ int findContinuousEdgeMeshEdges
     return 0;
 }
 
-// Help function to assign a string index number to current edge mesh
-// edge and recursively assing the same index to all neighbor edges in
-// the string
 
-int stringifyEdgeMeshEdges
+// Help function to get next unassigned edge index number. Returns
+// UNDEF_LABEL if none is found.
+
+label findUnassignedEdgeI
 (
-    const edgeMesh& em,
-    labelList& targetEdgeStrings,
-    const label edgeI,
-    const label neighEdgeI1,
-    const label neighEdgeI2,
-    label& nStrings
+    const labelList& targetEdgeStrings
 )
 {
-    // Find string indices of this edge and neighbor edges
-    const label stringI0 = targetEdgeStrings[edgeI];
-
-    label stringI1 = UNDEF_LABEL;
-    if (neighEdgeI1 != UNDEF_LABEL)
+    forAll (targetEdgeStrings, edgeI)
     {
-        stringI1 = targetEdgeStrings[neighEdgeI1];
+        if (targetEdgeStrings[edgeI] == UNDEF_LABEL)
+        {
+            return edgeI;
+        }
     }
 
-    label stringI2 = UNDEF_LABEL;
-    if (neighEdgeI2 != UNDEF_LABEL)
-    {
-        stringI2 = targetEdgeStrings[neighEdgeI2];
-    }
-
-    const label maxStringI = max(max(stringI0, stringI1), stringI2);
-
-    // Neighbors or self has no string index, generate a new value
-    if (maxStringI == UNDEF_LABEL)
-    {
-        ++nStrings;
-        targetEdgeStrings[edgeI] = nStrings;
-    }
-
-    // Neighbor or self already has a string value assigned
-    else if (stringI0 == UNDEF_LABEL)
-    {
-        targetEdgeStrings[edgeI] = maxStringI;
-
-        if ((stringI1 != UNDEF_LABEL) and (stringI2 != UNDEF_LABEL) and (stringI1 != stringI2))
-            FatalError << "Continuous edge neighbors have different string ids: " << stringI1 << "," << stringI2 << endl << abort(FatalError);
-    }
-
-    // Recurse into neighbour edges if they don't already have a
-    // string index and if the neighbor is not a corner
-    if ((neighEdgeI1 != UNDEF_LABEL) and (stringI1 == UNDEF_LABEL) and (em.pointEdges()[neighEdgeI1].size() == 2))
-    {
-        label neighNeighEdgeI1(UNDEF_LABEL);
-        label neighNeighEdgeI2(UNDEF_LABEL);
-        findContinuousEdgeMeshEdges(em, neighEdgeI1, neighNeighEdgeI1, neighNeighEdgeI2);
-        stringifyEdgeMeshEdges(em, targetEdgeStrings, neighEdgeI1, neighNeighEdgeI1, neighNeighEdgeI2, nStrings);
-    }
-
-    if ((neighEdgeI2 != UNDEF_LABEL) and (stringI2 == UNDEF_LABEL) and (em.pointEdges()[neighEdgeI2].size() == 2))
-    {
-        label neighNeighEdgeI1(UNDEF_LABEL);
-        label neighNeighEdgeI2(UNDEF_LABEL);
-        findContinuousEdgeMeshEdges(em, neighEdgeI2, neighNeighEdgeI1, neighNeighEdgeI2);
-        stringifyEdgeMeshEdges(em, targetEdgeStrings, neighEdgeI2, neighNeighEdgeI1, neighNeighEdgeI2, nStrings);
-    }
-
-    return 0;
+    return UNDEF_LABEL;
 }
 
+
+// Help function to check if continuous edge string neighbor has a
+// given string id value
+
+bool isConnectedToContinuousEdgeString
+(
+    const edgeMesh& em,
+    const labelList& targetEdgeStrings,
+    const label edgeI,
+    const label& nStrings
+)
+{
+    // Find continuous edge indices
+    label neighEdgeI1 = UNDEF_LABEL;
+    label neighEdgeI2 = UNDEF_LABEL;
+    findContinuousEdgeMeshEdges(em, edgeI, neighEdgeI1, neighEdgeI2);
+
+    if ((neighEdgeI1 != UNDEF_LABEL) and (targetEdgeStrings[neighEdgeI1] == nStrings))
+    {
+        return true;
+    }
+
+    if ((neighEdgeI2 != UNDEF_LABEL) and (targetEdgeStrings[neighEdgeI2] == nStrings))
+    {
+        return true;
+    }
+
+    return false;
+}
 
 // Primary help function to start the identification and labeling of
 // continuous edge strings in an edge mesh
@@ -639,7 +620,7 @@ int findEdgeMeshStrings
 )
 {
     // Unique storage for next available string index number
-    label nStrings(UNDEF_LABEL);
+    label nStrings = UNDEF_LABEL;
 
     // Initialize string list
     targetEdgeStrings.resize(em.edges().size());
@@ -648,18 +629,44 @@ int findEdgeMeshStrings
         targetEdgeStrings[edgeI] = UNDEF_LABEL;
     }
 
-    // Process all edge mesh edges
-    forAll (em.edges(), edgeI)
-    {
-        // Skip edge if string index is already assigned
-        if (targetEdgeStrings[edgeI] >= 0)
-            continue;
+    // Initialize and propagate edge strings in loops
 
-        label neighEdgeI1(UNDEF_LABEL);
-        label neighEdgeI2(UNDEF_LABEL);
-        findContinuousEdgeMeshEdges(em, edgeI, neighEdgeI1, neighEdgeI2);
-        stringifyEdgeMeshEdges(em, targetEdgeStrings, edgeI, neighEdgeI1, neighEdgeI2, nStrings);
+    label nPropagationRounds = 0;
+    while (true)
+    {
+        // Get next free edge index
+        const label nextEdgeI = findUnassignedEdgeI(targetEdgeStrings);
+        if (nextEdgeI == UNDEF_LABEL)
+        {
+            break;
+        }
+
+        nStrings++;
+        targetEdgeStrings[nextEdgeI] = nStrings;
+
+        // Propagate string value until propagation is complete
+        bool finishedPropagation = false;
+        while (! finishedPropagation)
+        {
+            finishedPropagation = true;
+
+            forAll (em.edges(), edgeI)
+            {
+                if (targetEdgeStrings[edgeI] != UNDEF_LABEL)
+                    continue;
+
+                if (isConnectedToContinuousEdgeString(em, targetEdgeStrings, edgeI, nStrings))
+                {
+                    targetEdgeStrings[edgeI] = nStrings;
+                    finishedPropagation = false;
+                }
+            }
+
+            nPropagationRounds++;
+        }
     }
+
+    Info << "Identified " << nStrings + 1 << " edge mesh strings in " << nPropagationRounds << " propagation rounds for an edge mesh containing " << em.edges().size() << " edges" << endl;
 
     return nStrings;
 }
