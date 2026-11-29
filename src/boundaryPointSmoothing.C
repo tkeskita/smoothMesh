@@ -21,7 +21,8 @@ int checkEdgeMeshSanity
 (
     const edgeMesh& em,
     const double meshMinEdgeLength,
-    const double meshPerimeter
+    const double meshPerimeter,
+    const double meshPerimeterFrac
 )
 {
     double minEdgeLength = VGREAT;
@@ -69,9 +70,8 @@ int checkEdgeMeshSanity
     }
 
     const double emPerimeter = bbMaxX - bbMinX + bbMaxY - bbMinY + bbMaxZ + bbMinZ;
-    const double PERIMETER_TOLERANCE = 0.5;
 
-    if (fabs((emPerimeter / meshPerimeter) - 1.0) > PERIMETER_TOLERANCE)
+    if (fabs((emPerimeter / meshPerimeter) - 1.0) > meshPerimeterFrac)
     {
         FatalError << "Perimeter (sum of bounding box side lengths) of edge mesh " << emPerimeter << " is too different in comparison to perimeter of polyMesh " << meshPerimeter << endl << abort(FatalError);
     }

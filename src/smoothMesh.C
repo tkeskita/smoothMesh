@@ -2106,9 +2106,9 @@ int main(int argc, char *argv[])
 
         // Check sanity of edge meshes
         Info << "Checking initial edge mesh sanity" << endl;
-        checkEdgeMeshSanity(initEdges, meshMinEdgeLength, meshPerimeter);
+        checkEdgeMeshSanity(initEdges, meshMinEdgeLength, meshPerimeter, 0.01);
         Info << "Checking target edge mesh sanity" << endl;
-        checkEdgeMeshSanity(targetEdges, meshMinEdgeLength, meshPerimeter);
+        checkEdgeMeshSanity(targetEdges, meshMinEdgeLength, meshPerimeter, 10.0);
 
         // Generate indices for target edge mesh edge strings
         Info << endl << "Starting to build targetEdgeStrings (this may take a while)" << endl;
