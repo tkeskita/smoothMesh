@@ -602,6 +602,9 @@ int stringifyEdgeMeshEdges
     else if (stringI0 == UNDEF_LABEL)
     {
         targetEdgeStrings[edgeI] = maxStringI;
+
+        if ((stringI1 != UNDEF_LABEL) and (stringI2 != UNDEF_LABEL) and (stringI1 != stringI2))
+            FatalError << "Continuous edge neighbors have different string ids: " << stringI1 << "," << stringI2 << endl << abort(FatalError);
     }
 
     // Recurse into neighbour edges if they don't already have a
