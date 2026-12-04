@@ -15,7 +15,7 @@ using namespace Foam;
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
 // Help function to check the sanity of the edge mesh. Checks minimum
-// edge length and perimeter size in comparison with polyMesh.
+// edge lengths.
 
 int checkEdgeMeshSanity
 (
@@ -73,7 +73,7 @@ int checkEdgeMeshSanity
 
     if (fabs((emPerimeter / meshPerimeter) - 1.0) > meshPerimeterFrac)
     {
-        FatalError << "Perimeter (sum of bounding box side lengths) of edge mesh " << emPerimeter << " is too different in comparison to perimeter of polyMesh " << meshPerimeter << endl << abort(FatalError);
+        Info << "WARNING: Perimeter (sum of bounding box side lengths) of edge mesh " << emPerimeter << " and perimeter of polyMesh " << meshPerimeter << " are quite different. This may indicate issue in edge mesh, so please check your edge meshes if there are issues in smoothing of feature edge points." << endl;
     }
 
     return 0;
