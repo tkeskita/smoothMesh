@@ -2444,44 +2444,13 @@ int main(int argc, char *argv[])
             mesh.write();
 
             // Save pointFields for debugging
-
-            pointScalarField pointFieldIsFrozenPointIO
-                (
-                 IOobject
-                 (
-                  "pointFieldIsFrozenPoint",
-                  runTime.name(),
-                  mesh,
-                  IOobject::NO_READ,
-                  IOobject::AUTO_WRITE
-                  ),
-                 pointMesh::New(mesh),
-                 dimensionedScalar(dimless, 0)
-                 );
-            forAll (mesh.points(), pointI)
-            {
-                pointFieldIsFrozenPointIO[pointI] = isFrozenPoint[pointI];
-            }
-            pointFieldIsFrozenPointIO.write();
-
-            pointScalarField pointFieldIsFeatureEdgeIO
-                (
-                 IOobject
-                 (
-                  "pointFieldIsFeatureEdge",
-                  runTime.name(),
-                  mesh,
-                  IOobject::NO_READ,
-                  IOobject::AUTO_WRITE
-                  ),
-                 pointMesh::New(mesh),
-                 dimensionedScalar(dimless, 0)
-                 );
-            forAll (mesh.points(), pointI)
-            {
-                pointFieldIsFeatureEdgeIO[pointI] = isFeatureEdgePoint[pointI];
-            }
-            pointFieldIsFeatureEdgeIO.write();
+            writeBoolListAsPointField(mesh, runTime, isFrozenPoint ,"isFrozenPoint");
+            writeBoolListAsPointField(mesh, runTime, isFeatureEdgePoint ,"isFeatureEdge");
+            writeBoolListAsPointField(mesh, runTime, isTooShortEdgePoint, "isTooShortEdge");
+            writeBoolListAsPointField(mesh, runTime, isTooSmallEdgeAnglePoint, "isTooSmallEdgeAngle");
+            writeBoolListAsPointField(mesh, runTime, isTooLargeEdgeAnglePoint, "isTooLargeEdgeAngle");
+            writeBoolListAsPointField(mesh, runTime, isTooSmallFaceAnglePoint, "isTooSmallFaceAngle");
+            writeBoolListAsPointField(mesh, runTime, isTooLargeFaceAnglePoint, "isTooLargeFaceAngle");
         }
 
         if (stopIteration)

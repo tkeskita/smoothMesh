@@ -79,4 +79,40 @@ int countAndReduceTrues
     return returnReduce(n, sumOp<label>());
 }
 
+
+// Help function to export boolList representing a point property
+// as a pointField for e.g. visualization in Paraview
+
+int writeBoolListAsPointField
+(
+    const fvMesh& mesh,
+    const Time& runTime,
+    const boolList& bList,
+    const string fileName
+)
+{
+    pointScalarField tempPointFieldIO
+    (
+        IOobject
+        (
+            fileName,
+            runTime.name(),
+            mesh,
+            IOobject::NO_READ,
+            IOobject::AUTO_WRITE
+        ),
+        pointMesh::New(mesh),
+        dimensionedScalar(dimless, 0)
+    );
+
+    forAll (mesh.points(), pointI)
+    {
+        tempPointFieldIO[pointI] = bList[pointI];
+    }
+
+    tempPointFieldIO.write();
+
+    return 0;
+}
+
 #endif
