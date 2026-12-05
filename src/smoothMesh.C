@@ -605,7 +605,8 @@ int restrictEdgeShortening
     pointField& origPoints,
     const double minEdgeLength,
     const bool totalMinFreeze,
-    boolList& isFrozenPoint
+    boolList& isFrozenPoint,
+    boolList& isTooShortEdgePoint
 )
 {
     forAll(origPoints, pointI)
@@ -636,6 +637,7 @@ int restrictEdgeShortening
         if (totalMinFreeze and (shortestLength < minEdgeLength))
         {
             isFrozenPoint[pointI] = true;
+            isTooShortEdgePoint[pointI] = true;
         }
 
         // Otherwise freeze only if edge length decreases and length
@@ -644,8 +646,8 @@ int restrictEdgeShortening
                  (shortestNewEdgeLength < shortestCurrentEdgeLength))
         {
             isFrozenPoint[pointI] = true;
+            isTooShortEdgePoint[pointI] = true;
         }
-
     }
 
     return 0;
@@ -777,6 +779,8 @@ int restrictEdgeAngle
     const fvMesh& mesh,
     const pointField& newPoints,
     boolList& isFrozenPoint,
+    boolList& isTooSmallEdgeAnglePoint,
+    boolList& isTooLargeEdgeAnglePoint,
     const point faceCenter,
     const label pointI,
     const label neighPI1,
@@ -797,11 +801,24 @@ int restrictEdgeAngle
     const double angleDeg = 180.0 * angleRad / M_PI;
 
     // Freeze points if angle is not between allowed range
-    if ((angleDeg < minEdgeAngleInDegrees) or (angleDeg > maxEdgeAngleInDegrees))
+    if (angleDeg < minEdgeAngleInDegrees)
     {
         isFrozenPoint[pointI] = true;
         isFrozenPoint[neighPI1] = true;
         isFrozenPoint[neighPI2] = true;
+        isTooSmallEdgeAnglePoint[pointI] = true;
+        isTooSmallEdgeAnglePoint[neighPI1] = true;
+        isTooSmallEdgeAnglePoint[neighPI2] = true;
+    }
+
+    if (angleDeg > maxEdgeAngleInDegrees)
+    {
+        isFrozenPoint[pointI] = true;
+        isFrozenPoint[neighPI1] = true;
+        isFrozenPoint[neighPI2] = true;
+        isTooLargeEdgeAnglePoint[pointI] = true;
+        isTooLargeEdgeAnglePoint[neighPI1] = true;
+        isTooLargeEdgeAnglePoint[neighPI2] = true;
     }
 
     return 0;
@@ -820,7 +837,9 @@ int restrictEdgeAngleDeterioration
     const double minEdgeAngleInDegrees,
     const double maxEdgeAngleInDegrees,
     const boolList& isInternalPoint,
-    boolList& isFrozenPoint
+    boolList& isFrozenPoint,
+    boolList& isTooSmallEdgeAnglePoint,
+    boolList& isTooLargeEdgeAnglePoint
 )
 {
     // New frozen point storage
@@ -845,7 +864,7 @@ int restrictEdgeAngleDeterioration
             const point faceCenter = mesh.Cf()[faceI];
 
             // Calculate angles and freeze points if needed
-            restrictEdgeAngle(mesh, newPoints, newFrozenPoint, faceCenter, pointI, neighPI1, neighPI2, minEdgeAngleInDegrees, maxEdgeAngleInDegrees);
+            restrictEdgeAngle(mesh, newPoints, newFrozenPoint, isTooSmallEdgeAnglePoint, isTooLargeEdgeAnglePoint, faceCenter, pointI, neighPI1, neighPI2, minEdgeAngleInDegrees, maxEdgeAngleInDegrees);
         }
     }
 
@@ -1233,7 +1252,9 @@ int restrictFaceAngleDeterioration
     pointField& origPoints,
     const double minFaceAngleInDegrees,
     const double maxFaceAngleInDegrees,
-    boolList& isFrozenPoint
+    boolList& isFrozenPoint,
+    boolList& isTooSmallFaceAnglePoint,
+    boolList& isTooLargeFaceAnglePoint
 )
 {
     // Calculate minimum and maximum face angles for all edges from
@@ -1297,14 +1318,22 @@ int restrictFaceAngleDeterioration
             double newMaxFaceAngle;
             calcMinMaxFaceAngleForPoint(mesh, cellFaces, pointI, nCoords, -1, nCoords, newMinFaceAngle, newMaxFaceAngle);
 
-            if (((newMinFaceAngle < smallAngle) and
-                (newMinFaceAngle < currentMinAnglesForPoints[pointI])) or
-                ((newMaxFaceAngle > largeAngle) and
-                (newMaxFaceAngle > currentMaxAnglesForPoints[pointI])))
+            if ((newMinFaceAngle < smallAngle) and
+                (newMinFaceAngle < currentMinAnglesForPoints[pointI]))
             {
                 // Freeze this point (self freeze)
                 nCoords = cCoords;
                 isFrozenPoint[pointI] = true;
+                isTooSmallFaceAnglePoint[pointI] = true;
+            }
+
+            if ((newMaxFaceAngle > largeAngle) and
+                (newMaxFaceAngle > currentMaxAnglesForPoints[pointI]))
+            {
+                // Freeze this point (self freeze)
+                nCoords = cCoords;
+                isFrozenPoint[pointI] = true;
+                isTooLargeFaceAnglePoint[pointI] = true;
             }
         }
 
@@ -1327,13 +1356,24 @@ int restrictFaceAngleDeterioration
             double newMaxFaceAngle;
             calcMinMaxFaceAngleForPoint(mesh, cellFaces, pointI, nCoords, neighPointI, neighCoords, newMinFaceAngle, newMaxFaceAngle);
 
-            if (((newMinFaceAngle < smallAngle) and
-                (newMinFaceAngle < currentMinAnglesForPoints[pointI])) or
-                ((newMaxFaceAngle > largeAngle) and
-                (newMaxFaceAngle > currentMaxAnglesForPoints[pointI])))
+            if ((newMinFaceAngle < smallAngle) and
+                (newMinFaceAngle < currentMinAnglesForPoints[pointI]))
             {
                 // Freeze the neighbour point (neighbour freeze)
                 isFrozenPoint[neighPointI] = true;
+                isTooSmallFaceAnglePoint[neighPointI] = true;
+
+                // Add neighbour point index to stack list, as it
+                // needs to be (re)checked after neighbour freezing
+                pointStack.push(neighPointI);
+            }
+
+            if ((newMaxFaceAngle > largeAngle) and
+                (newMaxFaceAngle > currentMaxAnglesForPoints[pointI]))
+            {
+                // Freeze the neighbour point (neighbour freeze)
+                isFrozenPoint[neighPointI] = true;
+                isTooLargeFaceAnglePoint[neighPointI] = true;
 
                 // Add neighbour point index to stack list, as it
                 // needs to be (re)checked after neighbour freezing
@@ -1344,7 +1384,6 @@ int restrictFaceAngleDeterioration
 
     return 0;
 }
-
 
 // Help function to get patch numbers from a given command line option
 
@@ -1949,6 +1988,13 @@ int main(int argc, char *argv[])
     // move during smoothing). This list is synced among processors.
     boolList isFrozenPoint(mesh.nPoints(), false);
 
+    // Storage of different reasons for point freezing
+    boolList isTooShortEdgePoint(mesh.nPoints(), false);
+    boolList isTooSmallEdgeAnglePoint(mesh.nPoints(), false);
+    boolList isTooLargeEdgeAnglePoint(mesh.nPoints(), false);
+    boolList isTooSmallFaceAnglePoint(mesh.nPoints(), false);
+    boolList isTooLargeFaceAnglePoint(mesh.nPoints(), false);
+
     // A list of point label lists to indicate cell sharing. Used in
     // aspectRatioSmoothing.
     Info << "Starting to build pointNeighPoints (this may take some time)" << endl;
@@ -2310,44 +2356,58 @@ int main(int argc, char *argv[])
         }
 
         // Avoid shortening of short edge length
-        restrictEdgeShortening(mesh, newPoints, minEdgeLength, totalMinFreeze, isFrozenPoint);
+        restrictEdgeShortening(mesh, newPoints, minEdgeLength, totalMinFreeze, isFrozenPoint, isTooShortEdgePoint);
 
         if (edgeAngleConstraint)
         {
             // Restrict deterioration of edge-edge angles
-            restrictEdgeAngleDeterioration(mesh, newPoints, minAngle, maxAngle, isInternalPoint, isFrozenPoint);
+            restrictEdgeAngleDeterioration(mesh, newPoints, minAngle, maxAngle, isInternalPoint, isFrozenPoint, isTooSmallEdgeAnglePoint, isTooLargeEdgeAnglePoint);
         }
 
         if (faceAngleConstraint)
         {
             // Restrict deterioration of face-face angles
-            restrictFaceAngleDeterioration(mesh, cellFaces, newPoints, minAngle, maxAngle, isFrozenPoint);
+            restrictFaceAngleDeterioration(mesh, cellFaces, newPoints, minAngle, maxAngle, isFrozenPoint, isTooSmallFaceAnglePoint, isTooLargeFaceAnglePoint);
         }
 
-        // Synchronize and combine the list of frozen points
-        syncTools::syncPointList
-        (
-            mesh,
-            isFrozenPoint,
-            orEqOp<bool>(),
-            false               // null value
-        );
-
-        // Restore original coordinates for frozen points and boundary
-        // points which are not to be smoothened
-        label nFrozenPoints = 0;
+        // Freeze boundary points which are not to be smoothened
         forAll(newPoints, pointI)
         {
-            if ((isFrozenPoint[pointI]) or ((! isInternalPoint[pointI]) and (! isSmoothingSurfacePoint[pointI])))
+            if ((! isInternalPoint[pointI]) and (! isSmoothingSurfacePoint[pointI]))
             {
-                newPoints[pointI] = mesh.points()[pointI];
-                ++nFrozenPoints;
+                isFrozenPoint[pointI] = true;
             }
         }
 
-        // Calculate and print residual
+        // Synchronize and combine the list of frozen points
+        syncPL(isFrozenPoint, orEqOp<bool>(), false);
+        syncPL(isTooShortEdgePoint, orEqOp<bool>(), false);
+        syncPL(isTooSmallEdgeAnglePoint, orEqOp<bool>(), false);
+        syncPL(isTooLargeEdgeAnglePoint, orEqOp<bool>(), false);
+        syncPL(isTooSmallFaceAnglePoint, orEqOp<bool>(), false);
+        syncPL(isTooLargeFaceAnglePoint, orEqOp<bool>(), false);
+
+        // Restore original coordinates for all frozen points
+        forAll(newPoints, pointI)
+        {
+            if (isFrozenPoint[pointI])
+            {
+                newPoints[pointI] = mesh.points()[pointI];
+            }
+        }
+
+        // Print iteration, statistics and residual
         const double res = calculateResidual(mesh, newPoints, isInternalPoint, maxStepLength, relStepFrac, minEdgeLengths);
-        Info << "Smoothing iteration=" << (i + 1) << " nFrozenPoints=" << returnReduce(nFrozenPoints, sumOp<label>()) << " residual=" << res << endl;
+
+        Info << "Smoothing iteration=" << (i + 1)
+             << " nFrozenPoints=" << countAndReduceTrues(isFrozenPoint)
+             << " (SE=" << countAndReduceTrues(isTooShortEdgePoint)
+             << ",SEA=" << countAndReduceTrues(isTooSmallEdgeAnglePoint)
+             << ",LEA=" << countAndReduceTrues(isTooLargeEdgeAnglePoint)
+             << ",SFA=" << countAndReduceTrues(isTooSmallFaceAnglePoint)
+             << ",LFA=" << countAndReduceTrues(isTooLargeFaceAnglePoint)
+             << ") residual=" << res
+             << endl;
 
         // Push coordinates to mesh
         mesh.movePoints(tNewPoints);

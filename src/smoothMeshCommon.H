@@ -32,4 +32,51 @@ Description
 
 // #include "smoothMeshCommon.C"
 
+using namespace Foam;
+
+// Macro for calling syncPointList
+
+#define syncPL(argList, argEqOp, argNullValue)  \
+syncTools::syncPointList                        \
+(                                               \
+    mesh,                                       \
+    argList,                                    \
+    argEqOp,                                    \
+    argNullValue                                \
+);
+
+
+// Help function to count number of true values in boolList
+
+int countTrues
+(
+    const boolList& bList
+)
+{
+    int n = 0;
+
+    forAll (bList, i)
+    {
+        if (bList[i] == true)
+        {
+            ++n;
+        }
+    }
+
+    return n;
+}
+
+
+// Help function to count and combine number of trues in boolList
+// across processors
+
+int countAndReduceTrues
+(
+    const boolList& bList
+)
+{
+    int n = countTrues(bList);
+    return returnReduce(n, sumOp<label>());
+}
+
 #endif
