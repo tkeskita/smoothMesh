@@ -1,5 +1,10 @@
 #!/bin/bash
 
+# options for testing
+do_parallel="yes"
+do_serial="yes"
+do_checkmesh="yes"
+
 # First test that OpenFOAM commands are available
 which surfaceFeatureExtract &> /dev/null
 retVal=$?
@@ -25,15 +30,23 @@ function do_test() {
   cd $1
   folder=`pwd`
 
-  echo "Running run_parallel at $folder"
-  ./run_parallel | tee log.run_parallel
-  echo "grepped checkMesh errors (if any):"
-  mpirun -np 3 checkMesh -parallel -allGeometry -allTopology | tee log.checkMesh_parallel
+  if [ "$do_parallel" = "yes" ]; then
+    echo "Running run_parallel at $folder"
+    ./run_parallel | tee log.run_parallel
+    if [ "$do_checkmesh" = "yes" ]; then
+      echo "grepped checkMesh errors (if any):"
+      mpirun -np 3 checkMesh -parallel -allGeometry -allTopology | tee log.checkMesh_parallel
+    fi
+  fi
 
-  echo "Running run_serial at $folder"
-  ./run_serial | tee log.run_serial
-  echo "grepped checkMesh errors (if any):"
-  checkMesh -allGeometry -allTopology | tee log.checkMesh_serial
+  if [ "$do_serial" = "yes" ]; then
+    echo "Running run_serial at $folder"
+    ./run_serial | tee log.run_serial
+    if [ "$do_checkmesh" = "yes" ]; then
+      echo "grepped checkMesh errors (if any):"
+      checkMesh -allGeometry -allTopology | tee log.checkMesh_serial
+    fi
+  fi
 
   cd ..
 }

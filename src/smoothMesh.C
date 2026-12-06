@@ -2027,7 +2027,7 @@ int main(int argc, char *argv[])
     // isFeatureEdgePoint between consequent runs.
     // Using labelIOList because there is no boolIOList.
 
-    labelIOList isCornerPointIO
+    pointScalarField isCornerPointIO
     (
         IOobject
         (
@@ -2035,13 +2035,14 @@ int main(int argc, char *argv[])
             runTime.name(),
             mesh,
             IOobject::READ_IF_PRESENT,
-            IOobject::AUTO_WRITE,
+            IOobject::NO_WRITE,
             true
         ),
-        labelList(mesh.nPoints(), 0)
+        pointMesh::New(mesh),
+        dimensionedScalar(dimless, 0)
     );
 
-    labelIOList isFeatureEdgePointIO
+    pointScalarField isFeatureEdgePointIO
     (
         IOobject
         (
@@ -2049,17 +2050,21 @@ int main(int argc, char *argv[])
             runTime.name(),
             mesh,
             IOobject::READ_IF_PRESENT,
-            IOobject::AUTO_WRITE,
+            IOobject::NO_WRITE,
             true
         ),
-        labelList(mesh.nPoints(), 0)
+        pointMesh::New(mesh),
+        dimensionedScalar(dimless, 0)
     );
 
-    // Determine do the labelIOLists contain classification data
-    bool labelIOListsHaveData = false;
-    if ((findIndex(isCornerPointIO, 1) >= 0) or (findIndex(isFeatureEdgePointIO, 1) >= 0))
+    // Determine do the pointScalarFields contain classification data
+    bool foundClassificationDataInFiles = false;
+    const label nCorners = gMax(isCornerPointIO);
+    const label nFeatureEdges = gMax(isFeatureEdgePointIO);
+
+    if ((nCorners > 0) or (nFeatureEdges > 0))
     {
-        labelIOListsHaveData = true;
+        foundClassificationDataInFiles = true;
         Info << "Found corners and feature edges in isCornerPoint and isFeatureEdgePoint files" << endl << endl;
     }
     else
@@ -2070,7 +2075,7 @@ int main(int argc, char *argv[])
     // Check prerequisites for carrying out boundary point smoothing
     bool doBoundarySmoothing = false;
     if ((fileExists(targetSurfacesFileString)) and
-        ((fileExists(initEdgesFileString)) or (labelIOListsHaveData)) and
+        ((fileExists(initEdgesFileString)) or (foundClassificationDataInFiles)) and
         (smoothingPatchIds.size() > 0))
     {
         doBoundarySmoothing = true;
@@ -2192,7 +2197,7 @@ int main(int argc, char *argv[])
         isFeatureEdgePointIO,
         isCornerPoint,
         isCornerPointIO,
-        labelIOListsHaveData,
+        foundClassificationDataInFiles,
         cornerPoints,
         isLayerSurfacePoint,
         isSmoothingSurfacePoint,
@@ -2445,7 +2450,9 @@ int main(int argc, char *argv[])
 
             // Save pointFields for debugging
             writeBoolListAsPointField(mesh, runTime, isFrozenPoint ,"isFrozenPoint");
-            writeBoolListAsPointField(mesh, runTime, isFeatureEdgePoint ,"isFeatureEdge");
+            writeBoolListAsPointField(mesh, runTime, isFeatureEdgePoint ,"isFeatureEdgePoint");
+            writeBoolListAsPointField(mesh, runTime, isCornerPoint ,"isCornerPoint");
+            writeBoolListAsPointField(mesh, runTime, isSharpEdgePoint ,"isSharpEdgePoint");
             writeBoolListAsPointField(mesh, runTime, isTooShortEdgePoint, "isTooShortEdge");
             writeBoolListAsPointField(mesh, runTime, isTooSmallEdgeAnglePoint, "isTooSmallEdgeAngle");
             writeBoolListAsPointField(mesh, runTime, isTooLargeEdgeAnglePoint, "isTooLargeEdgeAngle");

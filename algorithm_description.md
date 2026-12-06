@@ -24,18 +24,19 @@ near boundaries to form boundary layers.
 [Laplacian smoothing algorithm](https://en.wikipedia.org/wiki/Laplacian_smoothing),
 which uses surrounding cell centers instead of the neighbour point
 locations to calculate the new target position for mesh points. The
-absolute length of the movement of points in each iteration is limited
-to a user given maximum step length value (`-maxStepLength` option),
-to allow stable iteration during the smoothing process. Additionally
-a relative step length factor (`-relStepFrac` option) is applied to
-limit the local step length, to stabilize the smoothing while allowing
-local relaxation.
+absolute length of the movement of each point in each iteration is
+limited by the local shortest edge length connected to the point, and
+by (optionally) a user given maximum step length value
+(`-maxStepLength` option), to allow stable iteration during the
+smoothing process. Additionally a relative step length factor
+(`-relStepFrac` option) is applied to limit the local step length, to
+stabilize the smoothing while allowing local relaxation.
 
 ### 1.2. Midpoint of two closest edge points
 
 **The midpoint of two closest edge points** is linearly blended with
 the point coordinate from Centroidal smoothing when the third shortest
-adge is more then 1.5 times the length of the second shortest
+edge is more then 1.5 times the length of the second shortest
 edge. Midpoint is forced if the ratio is more than 3. This heuristic
 is meant to deal with prismatic edges for high aspect ratio
 cells. Centroidal smoothing tends to produce twisting or folding of

@@ -349,10 +349,10 @@ int classifyBoundaryPoints
     boolList& isProcessorPoint,
     boolList& isConnectedToInternalPoint,
     boolList& isFeatureEdgePoint,
-    labelIOList& isFeatureEdgePointIO,
+    const pointScalarField& isFeatureEdgePointIO,
     boolList& isCornerPoint,
-    labelIOList& isCornerPointIO,
-    bool labelIOListsHaveData,
+    const pointScalarField& isCornerPointIO,
+    bool foundClassificationDataInFiles,
     vectorList& cornerPoints,
     boolList& isLayerSurfacePoint,
     boolList& isSmoothingSurfacePoint,
@@ -418,8 +418,8 @@ int classifyBoundaryPoints
                     const point pt = mesh.points()[pointI];
 
                     // Get corner and feature edge classifications
-                    // from labelIOLists, if data is available
-                    if (labelIOListsHaveData)
+                    // from files if data is available
+                    if (foundClassificationDataInFiles)
                     {
                         isCornerPoint[pointI] = (isCornerPointIO[pointI] == 1 ? true : false);
                         isFeatureEdgePoint[pointI] = (isFeatureEdgePointIO[pointI] == 1 ? true : false);
@@ -442,14 +442,12 @@ int classifyBoundaryPoints
                             (initEdges.pointEdges()[closestEdgePointI].size() != 2))
                         {
                             isCornerPoint[pointI] = true;
-                            isCornerPointIO[pointI] = 1;
                         }
 
                         // Feature edges
                         else if (mag(pt - projPoint) < distanceTolerance)
                         {
                             isFeatureEdgePoint[pointI] = true;
-                            isFeatureEdgePointIO[pointI] = 1;
                         }
                     }
 

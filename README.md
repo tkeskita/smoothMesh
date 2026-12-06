@@ -130,6 +130,36 @@ Warning: This is an experimental feature!
 - `-maxLayers` specifies the number of boundary cell layers beyond which boundary blending options above ceases to affect smoothing, and only centroidal smoothing is applied (default value 4).
 
 
+## Debugging smoothing results
+
+If smoothing results are not what you expected, please check these:
+
+- Check the point classification fields in Paraview visually: Load the
+  last time step, and color by following point properties (value zero
+  means false and value one means true):
+
+  - `isFeatureEdgePoint` and `isCornerPoint` identify the feature edge
+    points and corner points, respectively. Are they correct?
+
+  - `isFrozenPoint` shows which points were frozen.
+
+  - The other saved point fields illustrate the specific reason for
+    freezing.
+
+- Check the smoothMesh output for warnings.
+
+- For each iteration, smoothMesh prints out iteration number, total
+  count of all frozen points, counts of specific reasons for freezing
+  and a residual (maximum relative change in any point position). The
+  specific reasons for freezing are:
+
+  - SE = too short edge
+
+  - SEA/SFA = too small edge angle / face angle
+
+  - LEA/LFA = too large edge angle / face angle
+
+
 ## Smoothing best practice
 
 Currently, the best results I've encountered seem to result from carrying out smoothing in stages:
