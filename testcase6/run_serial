@@ -14,12 +14,13 @@ extrudeMesh
 ln -s geometry constant/triSurface # OF.com
 topoSet
 createBaffles -overwrite
-splitBaffles -overwrite # OF.org
-mergeOrSplitBaffles -split -overwrite # OF.com
+# The "|| :" forces script to continue running
+splitBaffles -overwrite || : # OF.org
+mergeOrSplitBaffles -split -overwrite || : # OF.com
 
 mkdir 0
 cp -rv constant/polyMesh 0/
 
 for i in `seq 1 1`; do
-  smoothMesh -centroidalIters 300 -layerExpansionRatio 1.2 -layerEdgeLength 0.05 -maxLayers 3 -layerPatches '(walls "baffle.*")' -smoothingPatches '(".*")'
+  smoothMesh -centroidalIters 50 -layerExpansionRatio 1.2 -layerEdgeLength 0.05 -maxLayers 3 -layerPatches '(walls "baffle.*")' -smoothingPatches '(".*")'
 done

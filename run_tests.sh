@@ -13,8 +13,8 @@ if [ $retVal -ne 0 ]; then
     exit 1
 fi
 
-# Stop at errors
-# set -e
+# Stop execution of bash script at a variety of error scenarios
+set -Eeuo pipefail
 
 # Clean up test folder and initialize
 test_folder="./run_tests"
@@ -53,7 +53,6 @@ function do_test() {
 
 # Tests
 do_test "testcase"
-set -e
 do_test "testcase2"
 do_test "testcase3"
 do_test "testcase4"

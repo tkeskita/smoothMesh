@@ -15,7 +15,7 @@ cp -rv constant/polyMesh 0/constant/
 decomposePar
 
 for i in `seq 1 1`; do
-  mpirun -np 3 smoothMesh -parallel -centroidalIters 100 -layerPatches '(walls)'
+  mpirun -np 3 smoothMesh -parallel -centroidalIters 50 -layerPatches '(walls)'
 
   # Test: Mild pull of points near boundaries towards boundary to create boundary layers
   # mpirun -np 3 smoothMesh -parallel -centroidalIters 500 -writeInterval 100 -layerPatches '(walls)' -minLayers 3 -maxLayers 6 -layerEdgeLength 0.004 -minEdgeLength 0.004 -internalSmoothingBlendingFraction 0.005

@@ -14,5 +14,5 @@ mkdir -p 0/constant
 cp -rv constant/polyMesh 0/constant/
 
 for i in `seq 1 1`; do
-  smoothMesh -centroidalIters 100 -layerPatches '(walls)'
+  smoothMesh -centroidalIters 50 -layerPatches '(walls)'
 done
