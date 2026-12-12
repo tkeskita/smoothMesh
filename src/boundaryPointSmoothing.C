@@ -997,9 +997,21 @@ int projectBoundaryPointsToEdgesAndSurfaces
         // --------------------------------
         if (isFeatureEdgePoint[pointI])
         {
-            // Project neighboring surface mesh points to closest
-            // feature edges and use the median as a new feature edge point
+            // If there are no connected surface mesh points, freeze this point
+            if (nFeatureEdgeProjections[pointI] == 0)
+            {
+                newPoints[pointI] = mesh.points()[pointI];
 
+                Pout<< "WARNING: Feature edge point " << pointI
+                    << " at " << mesh.points()[pointI]
+                    << " is not moved because it has no surface neighbours"
+                    << " to project" << endl;
+
+                continue;
+            }
+
+            // Otherwise project neighboring surface mesh points to closest
+            // feature edges and use the median as a new feature edge point
             const vector newPoint = featureEdgeProjections[pointI] / double(nFeatureEdgeProjections[pointI]);
             newPoints[pointI] = newPoint;
             continue;
