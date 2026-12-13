@@ -24,6 +24,7 @@ Description
 #include "triSurfaceSearch.H"
 #include "edgeMesh.H"
 #include <fstream> // for fileExists
+#include "PackedBoolList.H"
 
 #include "smoothMeshCommon.H"
 #include "orthogonalBoundaryBlending.C"
@@ -79,10 +80,19 @@ int findInternalMeshPoints
         }
     }
 
+    // Synchronize isInternalPoint, because convex mesh corner points
+    // may participate in a decomposition where the point is wrongly
+    // classified as internal on one processor and correctly as
+    // boundary point on other processors due to no boundary faces on
+    // the internal processor
+    syncPL(isInternalPoint, andEqOp<bool>(), true);
+
+    const PackedBoolList isMasterPoint(syncTools::getMasterPoints(mesh));
     label nPoints = 0;
+
     forAll(isInternalPoint, pointI)
     {
-        if (isInternalPoint[pointI])
+        if ((isInternalPoint[pointI]) and (isMasterPoint[pointI]))
             ++nPoints;
     }
 
@@ -272,7 +282,8 @@ bool isCloserPoint
 }
 
 // Help function for aspectRatioSmoothing to find out Nth closest
-// point index either among boundary points or all points
+// point index position. Search is done either among only boundary
+// points if pointI is a boundary point, or otherwise all points.
 
 label findAppropriateClosestPointLabel
 (
@@ -280,23 +291,23 @@ label findAppropriateClosestPointLabel
     const labelList& sLabels,
     const label pointI,
     const boolList& isInternalPoint,
-    const label stride
+    const label position
 )
 {
-    const bool isThisInternalPoint = isInternalPoint[pointI];
     label counter = 0;
 
     forAll(sLabels, i)
     {
         const label labelI = sLabels[i];
+        const label neighPointI = pointPoints[labelI];
 
         // For boundary points, consider only other boundary points
-        if ((! isThisInternalPoint) and (isInternalPoint[pointPoints[labelI]]))
+        if ((! isInternalPoint[pointI]) and (isInternalPoint[neighPointI]))
         {
             continue;
         }
 
-        if (counter == stride)
+        if (counter == position)
         {
             return labelI;
         }
@@ -330,11 +341,11 @@ int findClosestPoints
         List<scalar> edgeLengths(nPoints, 0.0);
 
         // Calculate edge lengths and put into list
-        forAll(pointPoints, neighPointI)
+        forAll(pointPoints, pointPointI)
         {
-            const label pointI = pointPoints[neighPointI];
-            const double edgeLength = getPointDistance(mesh.points()[pointI], cCoords);
-            edgeLengths[neighPointI] = edgeLength;
+            const label neighPointI = pointPoints[pointPointI];
+            const double edgeLength = getPointDistance(mesh.points()[neighPointI], cCoords);
+            edgeLengths[pointPointI] = edgeLength;
         }
 
         // Get order of sorted edgeLength
@@ -370,6 +381,7 @@ int findClosestPoints
         // Save local values
         closestPoints1[pointI] = mesh.points()[pointPoints[cLabel1]] - cCoords;
         closestPoints2[pointI] = mesh.points()[pointPoints[cLabel2]] - cCoords;
+
         if (cLabel3 == UNDEF_LABEL)
         {
             closestPoints3[pointI] = UNDEF_VECTOR;

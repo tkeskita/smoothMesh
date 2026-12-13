@@ -76,6 +76,8 @@ int calculatePointHopsToBoundary
         }
     }
 
+    syncPL(pointHopsToBoundary, maxEqOp<label>(), UNDEF_LABEL);
+
     // Storage for new hop counts
     labelList newHopCounts(mesh.nPoints(), -1);
 
@@ -145,6 +147,12 @@ int calculateBoundaryPointNormals
     boolList& isSharpEdgePoint
 )
 {
+    // Initialize
+    forAll(pointNormals, pointI)
+    {
+        pointNormals[pointI] = Zero;
+    }
+
     // Storage for number of boundary faces for points
     labelList nFaces(mesh.nPoints(), 0);
 
