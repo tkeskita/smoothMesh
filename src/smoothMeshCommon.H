@@ -115,4 +115,162 @@ int writeBoolListAsPointField
     return 0;
 }
 
+
+// Help function to find index of a mesh point located at given
+// coordinates
+
+label findPointIAtCoordinates
+(
+    const fvMesh& mesh,
+    const double distanceTolerance,
+    const point p
+)
+{
+    forAll (mesh.points(), pointI)
+    {
+        const double distance = mag(mesh.points()[pointI] - p);
+        if (distance < distanceTolerance)
+        {
+            return pointI;
+        }
+    }
+
+    return UNDEF_LABEL;
+}
+
+
+// Help function for syncVecList to find and set next vector value
+// ready not existing in global vector list for all mesh points
+
+int updateNextSyncVec
+(
+    const fvMesh& mesh,
+    const List<vectorList>& localVecs,
+    vectorList& syncVecs,
+    const List<vectorList>& globalVecs
+)
+{
+    forAll (mesh.points(), pointI)
+    {
+        // Default initialization: nothing to synchronize
+        syncVecs[pointI] = UNDEF_VECTOR;
+
+        const vectorList& globals = globalVecs[pointI];
+        const vectorList& locals = localVecs[pointI];
+
+        forAll(locals, localI)
+        {
+            const vector vec = locals[localI];
+
+            // Write vector to syncVecs if it's not already in globals
+            if (findIndex(globals, vec) == -1)
+            {
+                syncVecs[pointI] = vec;
+                break;
+            }
+        }
+    }
+
+    return 0;
+}
+
+
+// Help function for syncVecList to count number of vector entries not
+// yet in globals list for all mesh points.
+
+int countRemainingVecs
+(
+    const fvMesh& mesh,
+    const List<vectorList>& localVecs,
+    const List<vectorList>& globalVecs,
+    labelList& ns
+)
+{
+    forAll (mesh.points(), pointI)
+    {
+        // Default initialization: nothing to synchronize
+        ns[pointI] = 0;
+
+        const vectorList& globals = globalVecs[pointI];
+        const vectorList& locals = localVecs[pointI];
+
+        forAll(locals, localI)
+        {
+            const vector vec = locals[localI];
+
+            if (findIndex(globals, vec) == -1)
+            {
+                ns[pointI] = locals.size() - localI;
+                break;
+            }
+        }
+    }
+
+    return 0;
+}
+
+
+// Function to synchronize a local list of vectors at mesh points
+// among parallel processes, to produce a global lists of unique vectors
+// at mesh points. List elements are assumed to be ordered in
+// smallest-by-component order. Global list length can be limited to
+// maxSize. if maxSize is UNDEF_LABEL, then all local values are
+// merged into global lists.
+
+int syncVecList
+(
+    const fvMesh& mesh,
+    const List<vectorList>& localVecs,
+    List<vectorList>& globalVecs,
+    const label maxSize
+)
+{
+    // Empty the globalVecs lists
+    forAll(globalVecs, i)
+    {
+        globalVecs[i].clear();
+    }
+
+    // Work vector for synchronization of one vector value
+    vectorList syncVecs(mesh.nPoints(), UNDEF_VECTOR);
+
+    // Number of local elements remaining to be synchronized for points
+    labelList ns(mesh.nPoints(), UNDEF_LABEL);
+
+    // Maximum number of local elements remaining to be synchronized
+    label nRemaining = max(maxSize, 1);
+
+    // Synchronization iteration counter
+    label nIter = 0;
+
+    while (nRemaining > 0)
+    {
+        // Find and synchronize next unsynced vector for mesh points
+        updateNextSyncVec(mesh, localVecs, syncVecs, globalVecs);
+        syncPL(syncVecs, minMagSqrEqOp<vector>(), UNDEF_VECTOR);
+
+        // add synced vals to global lists
+        forAll (syncVecs, i)
+        {
+            globalVecs[i].append(syncVecs[i]);
+        }
+
+        // Update the count of remaining items
+        countRemainingVecs(mesh, localVecs, globalVecs, ns);
+
+        if (maxSize > 0)
+        {
+            --nRemaining;
+        }
+        else
+        {
+            nRemaining = returnReduce(max(ns), maxOp<label>());
+        }
+
+        ++nIter;
+    }
+
+    return 0;
+}
+
 #endif

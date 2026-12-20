@@ -115,9 +115,9 @@ Foam::tmp<Foam::pointField> centroidalSmoothing
     // Calculate number and sum of surrounding cell center
     // coordinates
 
-    vectorField cellPoints(mesh.points().size(), Zero);
+    vectorField cellPoints(mesh.nPoints(), Zero);
 
-    labelList nPoints(mesh.points().size(), Zero);
+    labelList nPoints(mesh.nPoints(), Zero);
 
     forAll(mesh.points(), pointI)
     {
@@ -195,12 +195,14 @@ double getPointDistance
 /////////////////////////////////////////////
 
 // Generate a lists of neighbour points from pointPoints where the
-// point pair share a cell. Used in aspectRatioSmoothing.
+// point pair share a cell. This classifies e.g. opposite corner
+// points of a hex (two edges apart) as neighbors. Used in
+// aspectRatioSmoothing.
 
-int generatePointNeighPoints
+int generatePointCellPoints
 (
     const fvMesh& mesh,
-    labelListList& pointNeighPoints
+    labelListList& pointCellPoints
 )
 {
     forAll (mesh.points(), pointI)
@@ -215,9 +217,9 @@ int generatePointNeighPoints
                     continue;
 
                 // Add if not already added
-                if (findIndex(pointNeighPoints[pointI], pointPointI) == -1)
+                if (findIndex(pointCellPoints[pointI], pointPointI) == -1)
                 {
-                    pointNeighPoints[pointI].append(pointPointI);
+                    pointCellPoints[pointI].append(pointPointI);
                 }
             }
         }
@@ -226,60 +228,6 @@ int generatePointNeighPoints
     return 0;
 }
 
-// Help function which compares values of vectors element by element
-// and returns true if first argument is smaller than second argument.
-
-bool isSmallerByVectorElements
-(
-    const vector vec1,
-    const vector vec2
-)
-{
-    if (vec1.size() != vec2.size())
-        FatalError << vec1 << " size does not equal size of " << vec2 << endl << abort(FatalError);
-
-    forAll(vec1, i)
-    {
-        if (vec1[i] < vec2[i])
-            return true;
-        else if (vec1[i] > vec2[i])
-            return false;
-    }
-    return false;
-}
-
-
-// Help function to determine if point1 is closer to origin than
-// point2. This function takes into account the special case where
-// distance is equal but point coordinates are different.
-
-bool isCloserPoint
-(
-    const vector point1,
-    const vector point2
-)
-{
-    if (point1 == point2)
-    {
-        return false;
-    }
-
-    // point1 is clearly closer than point2
-    const double deltaDistance = mag(point1) - mag(point2);
-    if (deltaDistance < VSMALL)
-    {
-        return true;
-    }
-
-    // point1 and point2 are at same distance, prefer the point with
-    // smaller x, y, or z coordinate
-    else if ((fabs(deltaDistance) < VSMALL) and (isSmallerByVectorElements(point1, point2)))
-    {
-        return true;
-    }
-
-    return false;
-}
 
 // Help function for aspectRatioSmoothing to find out Nth closest
 // point index position. Search is done either among only boundary
@@ -318,6 +266,44 @@ label findAppropriateClosestPointLabel
     return UNDEF_LABEL;
 }
 
+
+// Help function to check whether two closest points for each point
+// share a cell. Check is made for all mesh points. Used in
+// aspectRatioSmoothing.
+
+int areClosestTwoPointsOnSameCell
+(
+    const fvMesh& mesh,
+    const List<vectorList>& closestPoints,
+    const labelListList& pointCellPoints,
+    const double distanceTolerance,
+    boolList& hasCommonCell
+)
+{
+    forAll (mesh.points(), pointI)
+    {
+        const vector coords1 = mesh.points()[pointI] + closestPoints[pointI][0];
+        const vector coords2 = mesh.points()[pointI] + closestPoints[pointI][1];
+
+        const label pointI1 = findPointIAtCoordinates(mesh, distanceTolerance, coords1);
+        const label pointI2 = findPointIAtCoordinates(mesh, distanceTolerance, coords2);
+
+        // Default to false if closest points are not in this processor
+        if ((pointI1 == UNDEF_LABEL) or (pointI2 == UNDEF_LABEL))
+        {
+            hasCommonCell[pointI] = false;
+            continue;
+        }
+
+        // Test for closest two points sharing a cell
+        hasCommonCell[pointI] = (findIndex(pointCellPoints[pointI1], pointI2) >= 0);
+    }
+
+    return 0;
+}
+
+
+
 // Help function for aspectRatioSmoothing to find out closest
 // three points (connected by edges) to each point
 
@@ -325,14 +311,16 @@ int findClosestPoints
 (
     const fvMesh& mesh,
     const boolList& isInternalPoint,
-    vectorList& closestPoints1,
-    vectorList& closestPoints2,
-    vectorList& closestPoints3,
+    List<vectorList>& closestPoints,
     boolList& hasCommonCell,
-    const labelListList& pointNeighPoints
+    const labelListList& pointCellPoints,
+    const double distanceTolerance
 )
 {
-    // Initialize with local information
+    // Storage for local closest points
+    List<vectorList> localClosestPoints(mesh.nPoints());
+
+    // Initialize local closest points
     forAll (mesh.points(), pointI)
     {
         const vector cCoords = mesh.points()[pointI];
@@ -362,132 +350,35 @@ int findClosestPoints
         const label cLabel2 = findAppropriateClosestPointLabel(pointPoints, sLabels, pointI, isInternalPoint, 1);
         const label cLabel3 = findAppropriateClosestPointLabel(pointPoints, sLabels, pointI, isInternalPoint, 2);
 
-        if (cLabel1 == UNDEF_LABEL)
+        // Point locations of closest neighbor points
+        if (cLabel1 != UNDEF_LABEL)
         {
-            FatalError << "Failed to find cLabel1 for pointI " << pointI << " at " << cCoords << endl << abort(FatalError);
+            const vector vec = mesh.points()[pointPoints[cLabel1]] - mesh.points()[pointI];
+            localClosestPoints[pointI].append(vec);
         }
 
-        if (cLabel2 == UNDEF_LABEL)
+        if (cLabel2 != UNDEF_LABEL)
         {
-            FatalError << "Failed to find cLabel2 for pointI " << pointI << " at " << cCoords << endl << abort(FatalError);
+            const vector vec = mesh.points()[pointPoints[cLabel2]] - mesh.points()[pointI];
+            localClosestPoints[pointI].append(vec);
         }
 
-        // cLabel3 may be undefined for processor interface cells at boundary
-        //if (cLabel3 == UNDEF_LABEL)
-        //{
-        //    FatalError << "Failed to find cLabel3 for pointI " << pointI << " at " << cCoords << endl << abort(FatalError);
-        //}
-
-        // Save local values
-        closestPoints1[pointI] = mesh.points()[pointPoints[cLabel1]] - cCoords;
-        closestPoints2[pointI] = mesh.points()[pointPoints[cLabel2]] - cCoords;
-
-        if (cLabel3 == UNDEF_LABEL)
+        if (cLabel3 != UNDEF_LABEL)
         {
-            closestPoints3[pointI] = UNDEF_VECTOR;
-        }
-        else
-        {
-            closestPoints3[pointI] = mesh.points()[pointPoints[cLabel3]] - cCoords;
+            const vector vec = mesh.points()[pointPoints[cLabel3]] - mesh.points()[pointI];
+            localClosestPoints[pointI].append(vec);
         }
 
-        // Check if closest two points share a cell
-        if (findIndex(pointNeighPoints[pointPoints[cLabel1]], pointPoints[cLabel2]) >= 0)
-            hasCommonCell[pointI] = true;
-        else
-            hasCommonCell[pointI] = false;
+        // Pad to three elements
+        localClosestPoints[pointI].setSize(3, UNDEF_VECTOR);
     }
 
-    // For each position, deduce the globally closest points among processors
+    // Find three closest points among all processors
+    syncVecList(mesh, localClosestPoints, closestPoints, 3);
 
-    // Position 1
-    // ----------
-
-    // Storage for sharing relative point locations among processors
-    vectorField syncPoints(mesh.points().size(), Zero);
-
-    forAll (mesh.points(), pointI)
-    {
-        syncPoints[pointI] = closestPoints1[pointI];
-    }
-
-    syncTools::syncPointList
-    (
-        mesh,
-        syncPoints,
-        minMagSqrEqOp<vector>(),
-        UNDEF_VECTOR               // null value
-    );
-
-    forAll (mesh.points(), pointI)
-    {
-        if (isCloserPoint(syncPoints[pointI], closestPoints1[pointI]))
-        {
-            closestPoints3[pointI] = closestPoints2[pointI];
-            closestPoints2[pointI] = closestPoints1[pointI];
-            closestPoints1[pointI] = syncPoints[pointI];
-            hasCommonCell[pointI] = false;
-        }
-    }
-
-    // Position 2
-    // ----------
-
-    forAll (mesh.points(), pointI)
-    {
-        syncPoints[pointI] = closestPoints2[pointI];
-    }
-
-    syncTools::syncPointList
-    (
-        mesh,
-        syncPoints,
-        minMagSqrEqOp<vector>(),
-        UNDEF_VECTOR               // null value
-    );
-
-    forAll (mesh.points(), pointI)
-    {
-        if (isCloserPoint(syncPoints[pointI], closestPoints2[pointI]))
-        {
-            closestPoints3[pointI] = closestPoints2[pointI];
-            closestPoints2[pointI] = syncPoints[pointI];
-            hasCommonCell[pointI] = false;
-        }
-    }
-
-    // Position 3
-    // ----------
-
-    forAll (mesh.points(), pointI)
-    {
-        syncPoints[pointI] = closestPoints3[pointI];
-    }
-
-    syncTools::syncPointList
-    (
-        mesh,
-        syncPoints,
-        minMagSqrEqOp<vector>(),
-        UNDEF_VECTOR               // null value
-    );
-
-    forAll (mesh.points(), pointI)
-    {
-        if (isCloserPoint(syncPoints[pointI], closestPoints3[pointI]))
-        {
-            closestPoints3[pointI] = syncPoints[pointI];
-        }
-    }
-
-    // Synchronize cell sharing boolean
-    syncTools::syncPointList
-    (
-         mesh,
-         hasCommonCell,
-         orEqOp<bool>(),
-         false                      // null value
-    );
+    // Find cases where the first two closest points share a cell
+    areClosestTwoPointsOnSameCell(mesh, closestPoints, pointCellPoints, distanceTolerance, hasCommonCell);
+    syncPL(hasCommonCell, orEqOp<bool>(), false);
 
     return 0;
 }
@@ -500,9 +391,7 @@ int findClosestPoints
 
 double calcARSmoothingRatio
 (
-    const vector& closestPoint1,
-    const vector& closestPoint2,
-    const vector& closestPoint3,
+    const vectorList& closestPoint,
     const bool hasCommonCell,
     const bool isInternalPoint
 )
@@ -513,13 +402,13 @@ double calcARSmoothingRatio
         return 0.0;
     }
 
-    if ((closestPoint1 == ZERO_VECTOR) or (closestPoint2 == ZERO_VECTOR))
+    if ((closestPoint[0] == ZERO_VECTOR) or (closestPoint[1] == ZERO_VECTOR))
     {
-        return 0.0;
+        FatalError << "Closest points are zeros" << endl << abort(FatalError);
     }
 
-    const double lengthRatio1 = mag(closestPoint2) / mag(closestPoint1);
-    const double lengthRatio2 = mag(closestPoint3) / mag(closestPoint2);
+    const double lengthRatio1 = mag(closestPoint[1]) / mag(closestPoint[0]);
+    const double lengthRatio2 = mag(closestPoint[2]) / mag(closestPoint[1]);
 
     // Aspect ratio treatment for internal points
     if (isInternalPoint)
@@ -562,15 +451,14 @@ Foam::tmp<Foam::pointField> aspectRatioSmoothing
     const fvMesh& mesh,
     const boolList& isInternalPoint,
     const pointField& centroidalPoints,
-    const labelListList& pointNeighPoints
+    const labelListList& pointCellPoints,
+    const double distanceTolerance
 )
 {
     // Storage for surrounding point locations (relative to current
     // point) of closest edge points
     const label nPoints = mesh.nPoints();
-    vectorList closestPoints1(nPoints, Zero);
-    vectorList closestPoints2(nPoints, Zero);
-    vectorList closestPoints3(nPoints, Zero);
+    List<vectorList> closestPoints(mesh.nPoints());
 
     // Boolean to mark that the two shortest local edge points share a cell
     List<bool> hasCommonCell(nPoints, false);
@@ -586,16 +474,16 @@ Foam::tmp<Foam::pointField> aspectRatioSmoothing
     }
 
     // Find closest points among processors
-    findClosestPoints(mesh, isInternalPoint, closestPoints1, closestPoints2, closestPoints3, hasCommonCell, pointNeighPoints);
+    findClosestPoints(mesh, isInternalPoint, closestPoints, hasCommonCell, pointCellPoints, distanceTolerance);
 
     // Calculate closest middle point coordinates and blend with centroidal coordinates
     forAll(mesh.points(), pointI)
     {
-        const double blendFrac = calcARSmoothingRatio(closestPoints1[pointI], closestPoints2[pointI], closestPoints3[pointI], hasCommonCell[pointI], isInternalPoint[pointI]);
+        const double blendFrac = calcARSmoothingRatio(closestPoints[pointI], hasCommonCell[pointI], isInternalPoint[pointI]);
 
         if (blendFrac > 0.0)
         {
-            const vector aCoords = mesh.points()[pointI] + (closestPoints1[pointI] + closestPoints2[pointI]) / 2.0;
+            const vector aCoords = mesh.points()[pointI] + (closestPoints[pointI][0] + closestPoints[pointI][1]) / 2.0;
             const vector newCoords = (1.0 - blendFrac) * centroidalPoints[pointI] + blendFrac * aCoords;
             newPoints[pointI] = newCoords;
         }
@@ -2009,10 +1897,10 @@ int main(int argc, char *argv[])
 
     // A list of point label lists to indicate cell sharing. Used in
     // aspectRatioSmoothing.
-    Info << "Starting to build pointNeighPoints (this may take some time)" << endl;
-    labelListList pointNeighPoints(mesh.nPoints());
-    generatePointNeighPoints(mesh, pointNeighPoints);
-    Info << "Done building pointNeighPoints" << endl << endl;
+    Info << "Starting to build pointCellPoints (this may take some time)" << endl;
+    labelListList pointCellPoints(mesh.nPoints());
+    generatePointCellPoints(mesh, pointCellPoints);
+    Info << "Done building pointCellPoints" << endl << endl;
 
     // Lists of all cell faces (includes both internal and boundary
     // faces) for all cells
@@ -2288,7 +2176,7 @@ int main(int argc, char *argv[])
         // constrainMaxStepLength(mesh, centroidalPoints, maxStepLength, relStepFrac, minEdgeLengths);
 
         // Blend centroidal points with points from aspect ratio smoothing
-        tmp<pointField> tNewPoints = aspectRatioSmoothing(mesh, isInternalPoint, centroidalPoints, pointNeighPoints);
+        tmp<pointField> tNewPoints = aspectRatioSmoothing(mesh, isInternalPoint, centroidalPoints, pointCellPoints, distanceTolerance);
         pointField& newPoints = tNewPoints.ref();
 
         // Constrain absolute length of jump to new coordinates, to stabilize smoothing
