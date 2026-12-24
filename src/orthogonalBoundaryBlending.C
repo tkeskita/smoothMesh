@@ -148,9 +148,9 @@ int calculateBoundaryPointNormals
     // Storage for number of boundary faces for points
     labelList nFaces(mesh.nPoints(), 0);
 
-    forAll(mesh.boundaryMesh(), patchI)
+    forAll(getPolyBoundaryMesh(mesh), patchI)
     {
-        const polyPatch& pp = mesh.boundaryMesh()[patchI];
+        const polyPatch& pp = getPolyBoundaryMesh(mesh)[patchI];
 
         // Skip processor and empty patches
         if (isA<processorPolyPatch>(pp))

@@ -34,6 +34,29 @@ Description
 
 using namespace Foam;
 
+// Help functions to get the polyBoundaryMesh of a mesh. The access function
+// polyMesh::boundaryMesh() was renamed to polyMesh::boundary() in
+// OpenFOAM.org v14. The first version is used if boundaryMesh() exists.
+
+template<class MeshType>
+auto getPolyBoundaryMesh(const MeshType& mesh, int)
+ -> decltype(mesh.boundaryMesh())
+{
+    return mesh.boundaryMesh();
+}
+
+template<class MeshType>
+const polyBoundaryMesh& getPolyBoundaryMesh(const MeshType& mesh, long)
+{
+    return mesh.boundary();
+}
+
+inline const polyBoundaryMesh& getPolyBoundaryMesh(const polyMesh& mesh)
+{
+    return getPolyBoundaryMesh(mesh, 0);
+}
+
+
 // Macro for calling syncPointList
 
 #define syncPL(argList, argEqOp, argNullValue)  \

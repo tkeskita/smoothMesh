@@ -51,7 +51,7 @@ int findInternalMeshPoints
     const faceList& faces = mesh.faces();
     forAll(mesh.boundary(), patchI)
     {
-        const polyPatch& pp = mesh.boundaryMesh()[patchI];
+        const polyPatch& pp = getPolyBoundaryMesh(mesh)[patchI];
 
         // Skip processor and empty patches
         if (isA<processorPolyPatch>(pp))
@@ -1396,7 +1396,7 @@ labelList getPatchIdsForOption
 {
     labelList patchIds;
 
-    const polyBoundaryMesh& patches = mesh.boundaryMesh();
+    const polyBoundaryMesh& patches = getPolyBoundaryMesh(mesh);
     labelHashSet patchesHashSet(patches.size());
 
     if (args.optionFound(optionName))
@@ -1572,7 +1572,7 @@ int generateCellFaces
     // Traverse boundary faces
     forAll (mesh.boundary(), patchI)
     {
-        const polyPatch& pp = mesh.boundaryMesh()[patchI];
+        const polyPatch& pp = getPolyBoundaryMesh(mesh)[patchI];
 
         const label startI = mesh.boundary()[patchI].start();
         // const label endI = startI + mesh.boundary()[patchI].Cf().size();
