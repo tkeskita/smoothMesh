@@ -372,7 +372,7 @@ int classifyBoundaryPoints
 
     forAll (mesh.boundary(), patchI)
     {
-        const polyPatch& pp = mesh.boundaryMesh()[patchI];
+        const polyPatch& pp = getPolyBoundaryMesh(mesh)[patchI];
 
         const label startI = mesh.boundary()[patchI].start();
         const label endI = startI + mesh.boundary()[patchI].Cf().size();
@@ -858,7 +858,7 @@ const vector getBoundaryFaceCf
     const label faceI
 )
 {
-    forAll(mesh.boundaryMesh(), patchI)
+    forAll(getPolyBoundaryMesh(mesh), patchI)
     {
         const fvPatch& patch = mesh.boundary()[patchI];
         const label startI = patch.start();
