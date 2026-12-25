@@ -117,22 +117,43 @@ int writeBoolListAsPointField
 
 
 // Help function to find index of a mesh point located at given
-// coordinates
+// coordinates. Uses an octree of treeDataPoints for search.
 
 label findPointIAtCoordinates
 (
-    const fvMesh& mesh,
+    const indexedOctree<treeDataPoint> tree,
     const double distanceTolerance,
     const point p
 )
 {
-    forAll (mesh.points(), pointI)
+    double searchDistance = distanceTolerance;
+    label pointI = UNDEF_LABEL;
+
+    pointIndexHit hitInfo;
+    for (label i = 0; i < 4; ++i)
     {
-        const double distance = mag(mesh.points()[pointI] - p);
-        if (distance < distanceTolerance)
+        hitInfo = tree.findNearest(p, searchDistance);
+
+        if (hitInfo.hit())
         {
-            return pointI;
+            pointI = hitInfo.index();
         }
+
+        searchDistance *= (1.0 / REL_TOL);
+    }
+
+    if (! hitInfo.hit())
+    {
+        FatalError
+            << "Did not find mesh point near " << p
+            << " with searchDistance " << searchDistance << endl
+            << abort(FatalError);
+    }
+
+    const double distance = mag(hitInfo.hitPoint() - p);
+    if (distance < distanceTolerance)
+    {
+        return pointI;
     }
 
     return UNDEF_LABEL;
