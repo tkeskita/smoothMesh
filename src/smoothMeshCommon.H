@@ -115,51 +115,6 @@ int writeBoolListAsPointField
     return 0;
 }
 
-
-// Help function to find index of a mesh point located at given
-// coordinates. Uses an octree of treeDataPoints for search.
-
-label findPointIAtCoordinates
-(
-    const indexedOctree<treeDataPoint> tree,
-    const double distanceTolerance,
-    const point p
-)
-{
-    double searchDistance = distanceTolerance;
-    label pointI = UNDEF_LABEL;
-
-    pointIndexHit hitInfo;
-    for (label i = 0; i < 4; ++i)
-    {
-        hitInfo = tree.findNearest(p, searchDistance);
-
-        if (hitInfo.hit())
-        {
-            pointI = hitInfo.index();
-        }
-
-        searchDistance *= (1.0 / REL_TOL);
-    }
-
-    if (! hitInfo.hit())
-    {
-        FatalError
-            << "Did not find mesh point near " << p
-            << " with searchDistance " << searchDistance << endl
-            << abort(FatalError);
-    }
-
-    const double distance = mag(hitInfo.hitPoint() - p);
-    if (distance < distanceTolerance)
-    {
-        return pointI;
-    }
-
-    return UNDEF_LABEL;
-}
-
-
 // Help function for syncVecList to find and set next vector value
 // ready not existing in global vector list for all mesh points
 

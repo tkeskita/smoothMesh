@@ -25,8 +25,6 @@ Description
 #include "edgeMesh.H"
 #include <fstream> // for fileExists
 #include "PackedBoolList.H"
-#include "indexedOctree.H"
-#include "treeDataPoint.H"
 
 #include "smoothMeshCommon.H"
 #include "orthogonalBoundaryBlending.C"
@@ -277,36 +275,34 @@ int areClosestTwoPointsOnSameCell
 (
     const fvMesh& mesh,
     const List<vectorList>& closestPoints,
+    const List<vectorList>& localClosestPoints,
+    const labelListList& localClosestPointIs,
     const labelListList& pointCellPoints,
-    const indexedOctree<treeDataPoint> pointTree,
     const double distanceTolerance,
     boolList& hasCommonCell
 )
 {
-    Info<< "start search" << endl;
     forAll (mesh.points(), pointI)
     {
-        const vector coords1 = mesh.points()[pointI] + closestPoints[pointI][0];
-        const vector coords2 = mesh.points()[pointI] + closestPoints[pointI][1];
+        // Default is no shared cell
+        hasCommonCell[pointI] = false;
 
-        const label pointI1 = findPointIAtCoordinates(pointTree, distanceTolerance, coords1);
-        const label pointI2 = findPointIAtCoordinates(pointTree, distanceTolerance, coords2);
-
-        // Default to false if closest points are not in this processor
-        if ((pointI1 == UNDEF_LABEL) or (pointI2 == UNDEF_LABEL))
+        if (((localClosestPoints[pointI][0] == closestPoints[pointI][0]) and
+            (localClosestPoints[pointI][1] == closestPoints[pointI][1])) or
+            ((localClosestPoints[pointI][0] == closestPoints[pointI][1]) and
+            (localClosestPoints[pointI][1] == closestPoints[pointI][0])))
         {
-            hasCommonCell[pointI] = false;
-            continue;
-        }
+            // Local closest point indices
+            const label pointI1 = localClosestPointIs[pointI][0];
+            const label pointI2 = localClosestPointIs[pointI][1];
 
-        // Test for closest two points sharing a cell
-        hasCommonCell[pointI] = (findIndex(pointCellPoints[pointI1], pointI2) >= 0);
+            // Test for closest two points sharing a cell
+            hasCommonCell[pointI] = (findIndex(pointCellPoints[pointI1], pointI2) >= 0);
+        }
     }
-    Info<< "end search" << endl;
 
     return 0;
 }
-
 
 
 // Help function for aspectRatioSmoothing to find out closest
@@ -319,12 +315,12 @@ int findClosestPoints
     List<vectorList>& closestPoints,
     boolList& hasCommonCell,
     const labelListList& pointCellPoints,
-    const indexedOctree<treeDataPoint> pointTree,
     const double distanceTolerance
 )
 {
     // Storage for local closest points
     List<vectorList> localClosestPoints(mesh.nPoints());
+    labelListList localClosestPointIs(mesh.nPoints());
 
     // Initialize local closest points
     forAll (mesh.points(), pointI)
@@ -360,12 +356,14 @@ int findClosestPoints
         if (cLabel1 != UNDEF_LABEL)
         {
             const vector vec = mesh.points()[pointPoints[cLabel1]] - mesh.points()[pointI];
+            localClosestPointIs[pointI].append(pointPoints[cLabel1]);
             localClosestPoints[pointI].append(vec);
         }
 
         if (cLabel2 != UNDEF_LABEL)
         {
             const vector vec = mesh.points()[pointPoints[cLabel2]] - mesh.points()[pointI];
+            localClosestPointIs[pointI].append(pointPoints[cLabel2]);
             localClosestPoints[pointI].append(vec);
         }
 
@@ -373,6 +371,8 @@ int findClosestPoints
         {
             const vector vec = mesh.points()[pointPoints[cLabel3]] - mesh.points()[pointI];
             localClosestPoints[pointI].append(vec);
+            // Note: No need to store pointPoints[cLabel3], since we
+            // care only about two closest points sharing a cell
         }
 
         // Pad to three elements
@@ -383,7 +383,7 @@ int findClosestPoints
     syncVecList(mesh, localClosestPoints, closestPoints, 3);
 
     // Find cases where the first two closest points share a cell
-    areClosestTwoPointsOnSameCell(mesh, closestPoints, pointCellPoints, pointTree, distanceTolerance, hasCommonCell);
+    areClosestTwoPointsOnSameCell(mesh, closestPoints, localClosestPoints, localClosestPointIs, pointCellPoints, distanceTolerance, hasCommonCell);
     syncPL(hasCommonCell, orEqOp<bool>(), false);
 
     return 0;
@@ -458,7 +458,6 @@ Foam::tmp<Foam::pointField> aspectRatioSmoothing
     const boolList& isInternalPoint,
     const pointField& centroidalPoints,
     const labelListList& pointCellPoints,
-    const indexedOctree<treeDataPoint> pointTree,
     const double distanceTolerance
 )
 {
@@ -481,7 +480,7 @@ Foam::tmp<Foam::pointField> aspectRatioSmoothing
     }
 
     // Find closest points among processors
-    findClosestPoints(mesh, isInternalPoint, closestPoints, hasCommonCell, pointCellPoints, pointTree, distanceTolerance);
+    findClosestPoints(mesh, isInternalPoint, closestPoints, hasCommonCell, pointCellPoints, distanceTolerance);
 
     // Calculate closest middle point coordinates and blend with centroidal coordinates
     forAll(mesh.points(), pointI)
@@ -2175,17 +2174,6 @@ int main(int argc, char *argv[])
         // Update local min edge lengths
         getMeshStats(mesh, minEdgeLengths, meshMinEdgeLength, meshMaxEdgeLength, meshPerimeter);
 
-        // Create an octree search tree for finding closest mesh points
-        const treeBoundBox meshBb(mesh.bounds());
-        const indexedOctree<treeDataPoint> pointTree
-        (
-            treeDataPoint(mesh.points()),
-            meshBb,
-            20,  // maxLevels = maximum number of octree divisions allowed
-            100, // maxLeafRatio = how many elements allowed in an octree leaf
-            100  // maxDuplicity = in how many leaves is an element on average
-        );
-
         // Calculate new point locations using centroidal smoothing
         tmp<pointField> tCentroidalPoints = centroidalSmoothing(mesh, isInternalPoint, doBoundarySmoothing);
         pointField& centroidalPoints = tCentroidalPoints.ref();
@@ -2194,7 +2182,7 @@ int main(int argc, char *argv[])
         // constrainMaxStepLength(mesh, centroidalPoints, maxStepLength, relStepFrac, minEdgeLengths);
 
         // Blend centroidal points with points from aspect ratio smoothing
-        tmp<pointField> tNewPoints = aspectRatioSmoothing(mesh, isInternalPoint, centroidalPoints, pointCellPoints, pointTree, distanceTolerance);
+        tmp<pointField> tNewPoints = aspectRatioSmoothing(mesh, isInternalPoint, centroidalPoints, pointCellPoints, distanceTolerance);
         pointField& newPoints = tNewPoints.ref();
 
         // Constrain absolute length of jump to new coordinates, to stabilize smoothing
