@@ -50,7 +50,7 @@ int findInternalMeshPoints
     // Add points on boundary patches, except not
     // processor patches nor empty patches
     const faceList& faces = mesh.faces();
-    forAll(mesh.boundaryMesh(), patchI)
+    forAll(getPolyBoundaryMesh(mesh), patchI)
     {
         const polyPatch& pp = getPolyBoundaryMesh(mesh)[patchI];
 
