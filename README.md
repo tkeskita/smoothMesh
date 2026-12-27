@@ -27,8 +27,7 @@ vertices.
 ## Current features and restrictions
 
 - Works on 3D polyhedron meshes (2D meshes are not supported)
-- Tested on both OpenFOAM.org v12 and OpenFOAM.com v2412 (likely works
-  on older and possibly also on newer versions)
+- Tested on both OpenFOAM.org v14 and OpenFOAM.com v2606
 - Can be run in parallel or in serial
 - Requires a consistent (not self-intersecting or tangled) initial
   mesh with "good enough" quality

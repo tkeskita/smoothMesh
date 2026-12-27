@@ -16,6 +16,8 @@ expansionRatio      1.0;
 linearNormalCoeffs
 {
     thickness       1.0;
+    nLayers             5;  // OF14
+    expansionRatio      1.0;  //OF14
 }
 mergeFaces false;
 mergeTol 0;

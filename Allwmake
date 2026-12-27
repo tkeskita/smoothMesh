@@ -44,7 +44,7 @@ else
 fi
 
 # Warn if version numbers are not any of the supported ones
-allowed_ver=("12" "v2506" "v2412" "v2406" "v2312")
+allowed_ver=("14" "12" "v2606" "v2506" "v2412" "v2406" "v2312")
 if ! [[ " ${allowed_ver[*]} " == *" $WM_PROJECT_VERSION "* ]]; then
     echo "Warning: Version $WM_PROJECT_VERSION is untested. Continuing.."
 fi
