@@ -44,13 +44,13 @@ int findInternalMeshPoints
     boolList& isInternalPoint
 )
 {
-    // Start from all points in
-    isInternalPoint = true;
+    // Work list for boundary points
+    boolList isBoundaryPoint(mesh.nPoints(), false);
 
-    // Remove points on boundary patches, except not
+    // Add points on boundary patches, except not
     // processor patches nor empty patches
     const faceList& faces = mesh.faces();
-    forAll(mesh.boundary(), patchI)
+    forAll(mesh.boundaryMesh(), patchI)
     {
         const polyPatch& pp = mesh.boundaryMesh()[patchI];
 
@@ -75,23 +75,26 @@ int findInternalMeshPoints
             forAll (f, pointI)
             {
                 const label i = faces[faceI][pointI];
-                isInternalPoint[i] = false;
+                isBoundaryPoint[i] = true;
             }
         }
     }
 
-    // Synchronize isInternalPoint, because convex mesh corner points
+    // Synchronize boundary points, because convex mesh corner points
     // may participate in a decomposition where the point is wrongly
     // classified as internal on one processor and correctly as
     // boundary point on other processors due to no boundary faces on
     // the internal processor
-    syncPL(isInternalPoint, andEqOp<bool>(), true);
+    syncPL(isBoundaryPoint, orEqOp<bool>(), false);
 
     const PackedBoolList isMasterPoint(syncTools::getMasterPoints(mesh));
     label nPoints = 0;
 
-    forAll(isInternalPoint, pointI)
+    forAll(mesh.points(), pointI)
     {
+        // Point is internal if it's not a boundary point
+        isInternalPoint[pointI] = (! isBoundaryPoint[pointI]);
+
         if ((isInternalPoint[pointI]) and (isMasterPoint[pointI]))
             ++nPoints;
     }
@@ -2118,7 +2121,7 @@ int main(int argc, char *argv[])
     {
         calculatePointHopsToBoundary(mesh, layerPatchIds, isInternalPoint, isConnectedToInternalPoint, pointHopsToLayerBoundary, maxLayers + 1);
         calculatePointHopsToBoundary(mesh, smoothingPatchIds, isInternalPoint, isConnectedToInternalPoint, pointHopsToSmoothingBoundary, 2);
-        calculateBoundaryPointNormals(mesh, pointNormals, isSharpEdgePoint);
+        calculateBoundaryPointNormals(mesh, isInternalPoint, pointNormals, isSharpEdgePoint);
         propagateOuterNeighInfo(mesh, isInternalPoint, isLayerSurfacePoint, isOuterNeighInProc, pointToOuterPointMap, pointNormals, pointHopsToLayerBoundary, maxLayers + 1);
         propagateInnerNeighInfo(mesh, isSmoothingSurfacePoint, isConnectedToInternalPoint, isInnerNeighInProc, pointToInnerPointMap, pointHopsToSmoothingBoundary);
 
@@ -2169,7 +2172,7 @@ int main(int argc, char *argv[])
             isFrozenPoint[pointI] = false;
 
         // Recalculate point normals
-        calculateBoundaryPointNormals(mesh, pointNormals, isSharpEdgePoint);
+        calculateBoundaryPointNormals(mesh, isInternalPoint, pointNormals, isSharpEdgePoint);
 
         // Update local min edge lengths
         getMeshStats(mesh, minEdgeLengths, meshMinEdgeLength, meshMaxEdgeLength, meshPerimeter);
@@ -2364,6 +2367,9 @@ int main(int argc, char *argv[])
             writeBoolListAsPointField(mesh, runTime, isTooLargeEdgeAnglePoint, "isTooLargeEdgeAngle");
             writeBoolListAsPointField(mesh, runTime, isTooSmallFaceAnglePoint, "isTooSmallFaceAngle");
             writeBoolListAsPointField(mesh, runTime, isTooLargeFaceAnglePoint, "isTooLargeFaceAngle");
+            writeBoolListAsPointField(mesh, runTime, isLayerSurfacePoint, "isLayerSurfacePoint");
+            writeBoolListAsPointField(mesh, runTime, isSmoothingSurfacePoint, "isSmoothingSurfacePoint");
+            writeBoolListAsPointField(mesh, runTime, isInternalPoint, "isInternalPoint");
         }
 
         if (stopIteration)

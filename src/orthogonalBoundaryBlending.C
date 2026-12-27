@@ -143,14 +143,19 @@ int calculatePointHopsToBoundary
 int calculateBoundaryPointNormals
 (
     const fvMesh& mesh,
+    const boolList& isInternalPoint,
     pointField& pointNormals,
     boolList& isSharpEdgePoint
 )
 {
-    // Initialize
+    // Zero normals for boundary points only. Internal points store
+    // the normals propagated from boundary towards inner mesh.
     forAll(pointNormals, pointI)
     {
-        pointNormals[pointI] = Zero;
+        if (! isInternalPoint[pointI])
+        {
+            pointNormals[pointI] = ZERO_VECTOR;
+        }
     }
 
     // Storage for number of boundary faces for points
@@ -190,22 +195,8 @@ int calculateBoundaryPointNormals
     }
 
     // Synchronize among processors (using sum combination)
-    syncTools::syncPointList
-    (
-        mesh,
-        pointNormals,
-        plusEqOp<vector>(),
-        UNDEF_VECTOR               // null value
-    );
-
-    syncTools::syncPointList
-    (
-        mesh,
-        nFaces,
-        plusEqOp<label>(),
-        UNDEF_LABEL               // null value
-    );
-
+    syncPL(pointNormals, plusEqOp<vector>(), UNDEF_VECTOR);
+    syncPL(nFaces, plusEqOp<label>(), UNDEF_LABEL);
 
     // Classify and mark very sharp edge points
     forAll(pointNormals, pointI)

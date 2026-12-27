@@ -362,12 +362,6 @@ int classifyBoundaryPoints
     const double distanceTolerance
 )
 {
-    label nFeatureEdgePoints = 0;
-    label nCornerPoints = 0;
-    label nLayerSurfacePoints = 0;
-    label nSmoothingSurfacePoints = 0;
-    label nFrozenSurfacePoints = 0;
-
     // Classification of boundary points is made by the lowest index
     // non-processor patch on any processor. First find the first
     // patch indices for all points and synchronize for correct
@@ -468,13 +462,6 @@ int classifyBoundaryPoints
                 // Find and save the target coordinate if this is a corner
                 const label closestCornerPointI = findClosestEdgeMeshCornerPointIndex(pt, targetEdges);
                 cornerPoints[pointI] = targetEdges.points()[closestCornerPointI];
-
-                nCornerPoints++;
-            }
-
-            if (isFeatureEdgePoint[pointI])
-            {
-                nFeatureEdgePoints++;
             }
         }
 
@@ -485,7 +472,6 @@ int classifyBoundaryPoints
         if (testIsLayerSurfacePoint)
         {
             isLayerSurfacePoint[pointI] = true;
-            nLayerSurfacePoints++;
         }
 
         // Smoothing surface points
@@ -493,7 +479,6 @@ int classifyBoundaryPoints
         if ((doBoundarySmoothing) and (testIsSmoothingSurfacePoint))
         {
             isSmoothingSurfacePoint[pointI] = true;
-            nSmoothingSurfacePoints++;
             // continue;
         }
 
@@ -501,7 +486,6 @@ int classifyBoundaryPoints
         else
         {
             isFrozenSurfacePoint[pointI] = true;
-            nFrozenSurfacePoints++;
             // continue;
         }
     }
@@ -516,6 +500,12 @@ int classifyBoundaryPoints
 
     // Count each shared point once
     const PackedBoolList isMasterPoint(syncTools::getMasterPoints(mesh));
+    label nFeatureEdgePoints = 0;
+    label nCornerPoints = 0;
+    label nLayerSurfacePoints = 0;
+    label nSmoothingSurfacePoints = 0;
+    label nFrozenSurfacePoints = 0;
+
     forAll (mesh.points(), pointI)
     {
         if (! isMasterPoint[pointI]) continue;
