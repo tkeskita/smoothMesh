@@ -27,6 +27,10 @@ cd $test_folder
 
 # Function for the tests
 function do_test() {
+  echo "=========================="
+  echo "Running $1"
+  echo "=========================="
+  echo ""
   cd $1
   folder=`pwd`
 
@@ -36,6 +40,10 @@ function do_test() {
     if [ "$do_checkmesh" = "yes" ]; then
       echo "grepped checkMesh errors (if any):"
       mpirun -np 3 checkMesh -parallel -allGeometry -allTopology | tee log.checkMesh_parallel
+      # Reconstruct and prepare for point location comparison
+      reconstructPar -latestTime
+      latestTime=`foamListTimes -latestTime`
+      mv ${latestTime} ${latestTime}_reconstructed
     fi
   fi
 
@@ -48,6 +56,12 @@ function do_test() {
     fi
   fi
 
+  # Point location comparison
+  if [ "$do_serial" = "yes" ] && [ "$do_parallel" = "yes" ]; then
+    echo "Calculating parallel vs. serial point differences for $1..."
+    python3 ../../max_point_diff.py ${latestTime}/polyMesh/points ${latestTime}_reconstructed/polyMesh/points | tee log.max_point_diff
+    sleep 5 # To ease progress follow-up by human
+  fi
   cd ..
 }
 

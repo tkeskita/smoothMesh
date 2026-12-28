@@ -144,21 +144,8 @@ Foam::tmp<Foam::pointField> centroidalSmoothing
     }
 
     // Synchronize among processors
-    syncTools::syncPointList
-    (
-        mesh,
-        cellPoints,
-        plusEqOp<vector>(),
-        UNDEF_VECTOR               // null value
-    );
-
-    syncTools::syncPointList
-    (
-        mesh,
-        nPoints,
-        plusEqOp<label>(),
-        label(0)                   // null value
-    );
+    syncPL(cellPoints, plusEqOp<vector>(), UNDEF_VECTOR);
+    syncPL(nPoints, plusEqOp<label>(), label(0));
 
     // Calculate new point locations
     // - init with fallback value (the current mesh points)
@@ -1393,14 +1380,7 @@ int getMeshStats
     }
 
     // Synchronize and combine the list of frozen points
-    syncTools::syncPointList
-    (
-        mesh,
-        minEdgeLengths,
-        minEqOp<scalar>(),
-        VGREAT               // null value
-    );
-
+    syncPL(minEdgeLengths, minEqOp<scalar>(), VGREAT);
 
     const double meshMinLength = returnReduce(minLength, minOp<double>());
     const double meshMaxLength = returnReduce(maxLength, maxOp<double>());
