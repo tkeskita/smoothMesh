@@ -272,4 +272,119 @@ int syncVecList
     return 0;
 }
 
+
+// Help function to project point orthogonally to a plane
+
+point projectPointToPlane
+(
+    const point p,
+    const point planePoint,
+    const vector normalVec,
+    const double distanceTolerance
+)
+{
+    if (mag(p - planePoint) < distanceTolerance)
+    {
+        FatalError << "Point " << p << " and plane point " << planePoint << " are too close to each other" << endl << abort(FatalError);
+    }
+
+    const double c1 = (p - planePoint) & normalVec;
+
+    // Return point p if the projected distance is minimal
+    if (fabs(c1) < distanceTolerance)
+    {
+        return p;
+    }
+
+    const vector target = p - c1 * normalVec;
+    return target;
+}
+
+
+// Help function to get face normal vector for internal or boundary
+// faces. This is needed because boundary face info must be accessed
+// through patches.
+
+vector getNf
+(
+    const fvMesh& mesh,
+    const label faceI
+)
+{
+    if (faceI < 0)
+    {
+        FatalError << "Negative faceI " << faceI << endl << abort(FatalError);
+    }
+
+    // Internal face normal
+    const label firstBoundaryFaceI = mesh.boundaryMesh()[0].start();
+    if (faceI < firstBoundaryFaceI)
+    {
+        return mesh.Sf()[faceI] / mesh.magSf()[faceI];
+    }
+
+    // Boundary face normal
+    forAll(mesh.boundaryMesh(), patchI)
+    {
+        const fvPatch& patch = mesh.boundary()[patchI];
+        const label startI = patch.start();
+        const label endI = startI + patch.size() - 1;
+
+        if ((faceI >= startI) and (faceI <= endI))
+        {
+            const label patchFaceI = faceI - startI;
+            const vector Sf = patch.Sf()[patchFaceI];
+            const vector nf = -Sf / patch.magSf()[patchFaceI];
+            return nf;
+        }
+    }
+
+    FatalError << "Did not find faceI " << faceI << endl << abort(FatalError);
+
+    return ZERO_VECTOR;
+}
+
+
+// Help function to get face center coordinates for internal or
+// boundary faces. This is needed because boundary face info must be
+// accessed through patches.
+
+vector getCf
+(
+    const fvMesh& mesh,
+    const label faceI
+)
+
+{
+    if (faceI < 0)
+    {
+        FatalError << "Negative faceI " << faceI << endl << abort(FatalError);
+    }
+
+    // Internal face center
+    const label firstBoundaryFaceI = mesh.boundaryMesh()[0].start();
+    if (faceI < firstBoundaryFaceI)
+    {
+        return mesh.Cf()[faceI];
+    }
+
+    // Boundary face center
+    forAll(mesh.boundaryMesh(), patchI)
+    {
+        const fvPatch& patch = mesh.boundary()[patchI];
+        const label startI = patch.start();
+        const label endI = startI + patch.size() - 1;
+
+        if ((faceI >= startI) and (faceI <= endI))
+        {
+            const label patchFaceI = faceI - startI;
+            return patch.Cf()[patchFaceI];
+        }
+    }
+
+    FatalError << "Did not find faceI " << faceI << endl << abort(FatalError);
+
+    return UNDEF_VECTOR;
+}
+
 #endif

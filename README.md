@@ -84,6 +84,10 @@ The following options are related to additional **heuristic quality control cons
 
 - Note: `-minAngle` value causes point freezing *only* if the minimum angle is below this value and if the minimum angle would *decrease* in smoothing. Points are allowed to move if the minimum angle value *increases* with smoothing, regardless of this value. The same applies for the `-maxAngle` option: Freezing takes place only if maximum angle is above the specified value and if the maximum angle would *increase* in smoothing.
 
+- `-faceTwistConstraint` boolean option enables an additional quality control which restricts the twisting of faces more than `maxFaceTwistAngle` (default is true).
+
+- `-maxFaceTwistAngle` defines the maximum allowed face twist angle that the vector from face center to face point is allowed to deviate from face normal plane tangent vector. All face points are frozen if any point angle exceeds this value (in degrees, default value 15). Note: Decreasing this value is expected to help with the `checkMesh` error `Error in face tets: N faces with low quality or negative volume decomposition tets`. However, decreasing the angle value is not suggested, since it can freeze a very large portion of the mesh, which deteriorates the smoothing. On some meshes, face twisting can't be avoided.
+
 
 ### Boundary point smoothing options
 
@@ -157,6 +161,8 @@ If smoothing results are not what you expected, please check these:
   - SEA/SFA = too small edge angle / face angle
 
   - LEA/LFA = too large edge angle / face angle
+
+  - TF = too twisted face
 
 
 ## Smoothing best practice

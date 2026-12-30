@@ -598,8 +598,11 @@ int constrainMaxStepLength
 // Help functions for restrictEdgeAngleDeterioration //
 ///////////////////////////////////////////////////////
 
-// Calculate sum of angles (in radians) between two edge unit vectors
-// and a center unit vector. Assumes unit length for all vectors.
+// Calculate sum of angles (in radians) between two unit vectors p0
+// and p1. The angle is calculated as a sum of two angles: First
+// between p0 and a center unit vector cC, then cC and p1. This allows
+// >180 degree angles e.g. for face edge-edge angle. Note: Assumes
+// unit length for all vectors.
 
 double calcEdgeCenterEdgeAngle
 (
@@ -1281,6 +1284,59 @@ int restrictFaceAngleDeterioration
     return 0;
 }
 
+
+// Quality control function to restrict the twisting of faces more
+// than given maximum face twist angle deviation from the normal plane
+// (in degrees). This is meant to avoid creation of low quality or
+// negative volume decomposition tets reported by checkMesh.
+
+int restrictFaceTwistDeterioration
+(
+    const fvMesh& mesh,
+    const pointField& newPoints,
+    const double maxFaceTwistAngleInDegrees,
+    boolList& isFrozenPoint,
+    boolList& isTooTwistedFacePoint,
+    const double distanceTolerance
+)
+{
+    forAll(mesh.faces(), faceI)
+    {
+        const vector nf = getNf(mesh, faceI);
+        const vector Cf = getCf(mesh, faceI);
+
+        const labelList& facePointIs = mesh.faces()[faceI];
+        for (const label facePointI : facePointIs)
+        {
+            const point p = mesh.points()[facePointI];
+            const point projP = projectPointToPlane(p, Cf, nf, distanceTolerance);
+            const point cP = (p + projP)/2.0;
+            const vector p0 = p - Cf;
+            const vector p0Norm = p0/mag(p0);
+            const vector pMid = cP - Cf;
+            const vector pMidNorm = pMid/mag(pMid);
+            const vector p1 = projP - Cf;
+            const vector p1Norm = p1/mag(p1);
+            const double angleDeg = 180.0 * calcEdgeCenterEdgeAngle(p0Norm, pMidNorm, p1Norm) / M_PI;
+
+            // Freeze all face points if angle is too large
+            if (angleDeg > maxFaceTwistAngleInDegrees)
+            {
+                for (const label pointI: facePointIs)
+                {
+                    isFrozenPoint[pointI] = true;
+                    isTooTwistedFacePoint[pointI] = true;
+                }
+            }
+        }
+    }
+
+    syncPL(isTooTwistedFacePoint, orEqOp<bool>(), false);
+
+    return 0;
+}
+
+
 // Help function to get patch numbers from a given command line option
 
 labelList getPatchIdsForOption
@@ -1544,6 +1600,13 @@ int main(int argc, char *argv[])
 
     argList::addOption
     (
+        "faceTwistConstraint",
+        "bool",
+        "Option to apply the face twisting constraint (default: true)"
+    );
+
+    argList::addOption
+    (
         "minEdgeLength",
         "double",
         "Edge length below which edge points are frozen if edge length would decrease in smoothing (default 0.05)"
@@ -1568,6 +1631,13 @@ int main(int argc, char *argv[])
         "maxAngle",
         "double",
         "Face-face angle above which points are frozen (in degrees, default: 160)"
+    );
+
+    argList::addOption
+    (
+        "maxFaceTwistAngle",
+        "double",
+        "Maximum allowed angle for face twist (default: 15)"
     );
 
     argList::addOption
@@ -1752,11 +1822,17 @@ int main(int argc, char *argv[])
     double maxAngle =
         args.optionLookupOrDefault("maxAngle", 160.0);
 
+    double maxFaceTwistAngle =
+        args.optionLookupOrDefault("maxFaceTwistAngle", 15.0);
+
     bool edgeAngleConstraint =
         args.optionLookupOrDefault("edgeAngleConstraint", true);
 
     bool faceAngleConstraint =
         args.optionLookupOrDefault("faceAngleConstraint", true);
+
+    bool faceTwistConstraint =
+        args.optionLookupOrDefault("faceTwistConstraint", true);
 
     double layerMaxBlendingFraction =
         args.optionLookupOrDefault("layerMaxBlendingFraction", 0.3);
@@ -1883,6 +1959,7 @@ int main(int argc, char *argv[])
     boolList isTooLargeEdgeAnglePoint(mesh.nPoints(), false);
     boolList isTooSmallFaceAnglePoint(mesh.nPoints(), false);
     boolList isTooLargeFaceAnglePoint(mesh.nPoints(), false);
+    boolList isTooTwistedFacePoint(mesh.nPoints(), false);
 
     // A list of point label lists to indicate cell sharing. Used in
     // aspectRatioSmoothing.
@@ -2264,6 +2341,12 @@ int main(int argc, char *argv[])
             restrictFaceAngleDeterioration(mesh, cellFaces, newPoints, minAngle, maxAngle, isFrozenPoint, isTooSmallFaceAnglePoint, isTooLargeFaceAnglePoint);
         }
 
+        if (faceTwistConstraint)
+        {
+            // Restrict face twisting
+            restrictFaceTwistDeterioration(mesh, newPoints, maxFaceTwistAngle, isFrozenPoint, isTooTwistedFacePoint, distanceTolerance);
+        }
+
         // Freeze boundary points which are not to be smoothened
         forAll(newPoints, pointI)
         {
@@ -2280,6 +2363,7 @@ int main(int argc, char *argv[])
         syncPL(isTooLargeEdgeAnglePoint, orEqOp<bool>(), false);
         syncPL(isTooSmallFaceAnglePoint, orEqOp<bool>(), false);
         syncPL(isTooLargeFaceAnglePoint, orEqOp<bool>(), false);
+        syncPL(isTooTwistedFacePoint, orEqOp<bool>(), false);
 
         // Restore original coordinates for all frozen points
         forAll(newPoints, pointI)
@@ -2300,6 +2384,7 @@ int main(int argc, char *argv[])
              << ",LEA=" << countAndReduceTrues(isTooLargeEdgeAnglePoint)
              << ",SFA=" << countAndReduceTrues(isTooSmallFaceAnglePoint)
              << ",LFA=" << countAndReduceTrues(isTooLargeFaceAnglePoint)
+             << ",TF=" << countAndReduceTrues(isTooTwistedFacePoint)
              << ") residual=" << res
              << endl;
 
@@ -2347,6 +2432,7 @@ int main(int argc, char *argv[])
             writeBoolListAsPointField(mesh, runTime, isTooLargeEdgeAnglePoint, "isTooLargeEdgeAngle");
             writeBoolListAsPointField(mesh, runTime, isTooSmallFaceAnglePoint, "isTooSmallFaceAngle");
             writeBoolListAsPointField(mesh, runTime, isTooLargeFaceAnglePoint, "isTooLargeFaceAngle");
+            writeBoolListAsPointField(mesh, runTime, isTooTwistedFacePoint, "isTooTwistedFace");
             writeBoolListAsPointField(mesh, runTime, isLayerSurfacePoint, "isLayerSurfacePoint");
             writeBoolListAsPointField(mesh, runTime, isSmoothingSurfacePoint, "isSmoothingSurfacePoint");
             writeBoolListAsPointField(mesh, runTime, isInternalPoint, "isInternalPoint");
